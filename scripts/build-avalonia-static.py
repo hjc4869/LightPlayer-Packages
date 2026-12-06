@@ -190,11 +190,6 @@ def prepare_angle(source, system):
             config.write_text(config.read_text().replace(custom_ndk, original_ndk))
     run_with_retries("gclient", "sync", "--no-history", "--jobs", "1", cwd=source)
     patch_angle(source)
-    translator = source / "src/compiler/translator/IntermNode.cpp"
-    content = translator.read_text()
-    content = content.replace("new TConstantUnion[checkedArraySize.ValueOrDie()]",
-                              "new TConstantUnion[static_cast<size_t>(checkedArraySize.ValueOrDie())]")
-    translator.write_text(content)
     if system == "android":
         content = config.read_text()
         if original_ndk not in content:
@@ -262,7 +257,7 @@ def main():
         stage_archive(build, name + (".lib" if system == "win" else ".a"), destination)
     shutil.copy2(build / "args.gn", destination / "angle-args.gn")
     copy_licenses(angle, destination / "licenses/angle")
-    metadata = dict(rid=args.rid, skiasharp="4.153.1", harfbuzz="14.2.1", harfbuzzsharp="14.2.1.301",
+    metadata = dict(rid=args.rid, skiasharp="4.159.0", harfbuzz="15.0.0", harfbuzzsharp="15.0.0.100",
                     sources=SOURCES, android_api=27, macos_minimum="11.0",
                     linux_build="Ubuntu 24.04", windows_minimum="10", jobs=jobs)
     metadata["skia_commit"] = run("git", "-C", skia, "rev-parse", "HEAD", capture=True)

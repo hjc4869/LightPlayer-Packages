@@ -3,7 +3,7 @@
 Native-only [sqlite-vec](https://github.com/asg017/sqlite-vec) 0.1.9 loadable
 extensions and Linux/Windows/macOS/Android/iOS/browser-WASM static libraries. The package has **no NuGet
 dependencies** and is independent of LightStudio.Onnx. It contains vec0
-libraries, our own SQLite 3.50.4 builds for macOS, Android, and all four WASM variants,
+libraries, our own SQLite 3.54.1 builds for macOS, Android, and all four WASM variants,
 licenses, build metadata, and MSBuild integration. No Linux/Windows/iOS SQLite
 engine, SQLite source, or managed SQLite binding is shipped.
 

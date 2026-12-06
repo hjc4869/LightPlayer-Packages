@@ -2,12 +2,12 @@
 
 This repository builds native, managed, and data-only NuGet packages for .NET:
 
-- [LightStudio.Ffmpeg](package/ffmpeg/README.md): FFmpeg 9.0.2 with decoding and desktop transcoding dependencies.
-- [LightStudio.Photos](package/photos/README.md): LibRaw 0.22.2, Little CMS 2.19.1 and jxrlib 1.1 for RAW photos, ICC color management and JPEG XR, with exact-build headers and NativeBindings profiles. See [Photos builds](#photos-builds) for its platform matrix and workflow.
+- [LightStudio.Ffmpeg](package/ffmpeg/README.md): FFmpeg 9.1 with decoding and desktop transcoding dependencies.
+- [LightStudio.Photos](package/photos/README.md): LibRaw 0.22.3, Little CMS 2.20 and jxrlib 1.1 for RAW photos, ICC color management and JPEG XR, with exact-build headers and NativeBindings profiles. See [Photos builds](#photos-builds) for its platform matrix and workflow.
 - [LightStudio.Onnx](package/onnx/README.md): ONNX Runtime 1.30.0 with its complete .NET managed API for eight native RIDs, WebGPU through a LightStudio.WebGPU dependency on Linux and Android, and CoreML on macOS and iOS. See the package README for release build instructions and platform limitations.
 - [LightStudio.WebGPU](package/webgpu/README.md): Independently built Dawn WebGPU C API for Linux/Android (Vulkan), Windows x64/ARM64 (D3D12), and macOS/iOS ARM64 (Metal), with upstream Dawn versioning, exact-build headers, standalone dispatch sources, and NativeBindings profiles.
 - [LightStudio.sqlite-vec](package/sqlite-vec/README.md): sqlite-vec 0.1.9 shared and static native extensions for eight desktop/Android RIDs, static iOS ARM64 device/simulator extensions, and single-threaded/multithreaded browser-WASM static libraries, with bundled SQLite for Android/WASM. Windows can use the system WinSQLite engine.
-- [LightStudio.AvaloniaStatic](package/avalonia-static/README.md): Static SkiaSharp 4.153.1, HarfBuzzSharp 14.2.1.301, and ANGLE for Windows, Linux, macOS, and Android on x64 and ARM64, with no managed Avalonia dependency.
+- [LightStudio.AvaloniaStatic](package/avalonia-static/README.md): Static SkiaSharp 4.159.0, HarfBuzzSharp 15.0.0.100, and ANGLE for Windows, Linux, macOS, and Android on x64 and ARM64, with no managed Avalonia dependency.
 - [LightStudio.GeoNames](package/geonames/README.md): Data-only offline cities1000 database with country and administrative names, seven name languages, stable GeoNames IDs, and a balanced spherical search index. Its independent workflow builds from GeoNames snapshots and packages the gzip-compressed binary with provenance, attribution, and MSBuild paths for embedding.
 - [LightStudio.Fonts](package/fonts/README.md): Data-only Noto Sans CJK SC Regular and Bold OpenType fonts, with the SIL Open Font License and an MSBuild asset directory. Its independent workflow packs the fonts and publishes GitHub releases.
 
@@ -32,11 +32,11 @@ Successful tag builds publish GitHub releases with the generated `.nupkg` files 
 
 Desktop and browser static archives are kept outside `runtimes/` and linked by the package's `build/LightStudio.Ffmpeg.targets`. iOS archives use `runtimes/ios-arm64/native/` or `runtimes/iossimulator-arm64/native/` and the .NET for iOS SDK's automatic static linking instead.
 
-Every runtime bundles dav1d 1.5.4 as the AV1 decoder. The static sets ship `libdav1d.a` (`dav1d.lib` on Windows) next to the FFmpeg archives; the Android, macOS, and Windows shared libraries link dav1d statically into the FFmpeg codec library.
+Every runtime bundles dav1d 1.5.5 as the AV1 decoder. The static sets ship `libdav1d.a` (`dav1d.lib` on Windows) next to the FFmpeg archives; the Android, macOS, and Windows shared libraries link dav1d statically into the FFmpeg codec library.
 
 macOS and Windows bundle libopus 1.6.1 for Opus encoding, embedded in shared FFmpeg libraries and supplied as `libopus.a` or `opus.lib` for static linking. These desktop builds include `hwdownload`, `hwupload`, `scale`, `format`, `aformat`, and `aresample`; hardware scaling uses `scale_vt` on macOS and `scale_d3d11` on Windows.
 
-The HLS and DASH demuxers and file protocol are enabled on every runtime for applications that provide manifests, playlists, and segment resources through `AVFormatContext.io_open`. FFmpeg networking remains disabled; HTTP transport belongs to the consuming application. DASH manifest parsing is provided by libxml2 2.15.3, which is linked statically into shared builds and shipped as `libxml2.a` (`xml2.lib` on Windows) with static builds.
+The HLS and DASH demuxers and file protocol are enabled on every runtime for applications that provide manifests, playlists, and segment resources through `AVFormatContext.io_open`. FFmpeg networking remains disabled; HTTP transport belongs to the consuming application. DASH manifest parsing is provided by libxml2 2.15.4, which is linked statically into shared builds and shipped as `libxml2.a` (`xml2.lib` on Windows) with static builds.
 
 PGS (Blu-ray bitmap) subtitles are enabled on every runtime through the `pgssub` decoder, including embedded PGS tracks in Matroska and MPEG-TS. The `sup` demuxer also supports standalone `.sup` subtitle files.
 
@@ -56,8 +56,8 @@ The common still-image formats are enabled on every runtime:
 | HEIC | `mov` (HEIF item support) | `hevc` |
 | JPEG XL (still and animated) | `jpegxl_pipe`, `jpegxl_anim` | `libjxl`, `libjxl_anim` |
 
-JPEG XL comes from libjxl 0.12.0, pinned to `fd6618be4dd5c6397e917743a71987ba842f51a6`
-on upstream's `v0.12.x` branch, and built from the `libjxl` submodule the
+JPEG XL comes from libjxl 0.13.0, pinned to the `v0.13.0` release tag
+(`5a7da83447212fe4900fc29ce97430b881caa67e`), and built from the `libjxl` submodule the
 same way dav1d is. It is enabled on `android-arm64`, `android-x64`, `osx-arm64`, `ios-arm64`, `iossimulator-arm64`, `win-x64`, `win-arm64`
 and the multi-threaded browser-wasm variant. It is **not** available in the
 single-threaded browser-wasm variant: libjxl's parallel runner is `std::thread`
@@ -100,11 +100,11 @@ risk, not proof that a particular application's final link currently fails.
 
 ## Publish
 
-Push a tag named `ffmpeg-v<package-version>`. The workflow builds each platform, then a final job merges the artifacts and publishes a GitHub release for that tag with the `LightStudio.Ffmpeg` NuGet package attached. Manual dispatch with `publish=true` creates the same versioned release; otherwise it only uploads workflow artifacts. For version 9.0.2.1:
+Push a tag named `ffmpeg-v<package-version>`. The workflow builds each platform, then a final job merges the artifacts and publishes a GitHub release for that tag with the `LightStudio.Ffmpeg` NuGet package attached. Manual dispatch with `publish=true` creates the same versioned release; otherwise it only uploads workflow artifacts. For version 9.1.0:
 
 ```bash
-git tag ffmpeg-v9.0.2.1
-git push origin ffmpeg-v9.0.2.1
+git tag ffmpeg-v9.1.0
+git push origin ffmpeg-v9.1.0
 ```
 
 The workflow can also be run manually with a NuGet package version from the Actions tab.
@@ -114,7 +114,7 @@ The workflow can also be run manually with a NuGet package version from the Acti
 After publishing the generated package or configuring a local NuGet feed:
 
 ```bash
-dotnet add package LightStudio.Ffmpeg --version 9.0.2.1
+dotnet add package LightStudio.Ffmpeg --version 9.1.0
 ```
 
 ### Android, macOS, and Windows
@@ -173,7 +173,7 @@ In a project that imports the NativeBindings toolkit:
   <NativeBindingsStatic>true</NativeBindingsStatic>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="LightStudio.Ffmpeg" Version="9.0.2" />
+  <PackageReference Include="LightStudio.Ffmpeg" Version="9.1.0" />
   <DirectPInvoke Include="__Internal" />
 </ItemGroup>
 ```
@@ -263,8 +263,8 @@ property selects static bindings and direct P/Invokes without bundling BtbN DLLs
 `linux-x64`, `linux-arm64`, `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`,
 `ios-arm64`, `iossimulator-arm64`, `android-x64`, `android-arm64`, and both `browser-wasm` threading variants.
 Desktop and Android RIDs contain shared and static vec0; iOS contains static
-vec0. Android also includes our own shared and static SQLite 3.50.4 libraries.
-WASM has vec0 and our own SQLite 3.50.4 static archives for Emscripten 3.1.69 and 6.0.2, selected through `NativeFileReference` according
+vec0. Android also includes our own shared and static SQLite 3.54.1 libraries.
+WASM has vec0 and our own SQLite 3.54.1 static archives for Emscripten 3.1.69 and 6.0.2, selected through `NativeFileReference` according
 to `WasmEnableThreads` and the target framework (.NET <= 10: `em3`, >= 11: `em6`).
 All outputs include licenses and build metadata. The package does not depend
 on LightStudio.Onnx or ship managed bindings. Desktop/iOS consumers supply
@@ -377,7 +377,7 @@ iOS ARM64 devices and simulators use the same library features as macOS with sta
 `libraw.a`, `liblcms2.a`, `libjpeg.a`, `libz.a`, `libjxrglue.a` and `libjpegxr.a`. The Apple-hosted workflow
 also builds this target; its SDK and consumption requirements are described above.
 
-`LightStudio.Photos` is independent of FFmpeg. It includes shared and static libraries for `android-arm64`, `android-x64`, `linux-x64`, `linux-arm64`, `win-x64`, `win-arm64`, `osx-arm64` and `osx-x64`, and separate single/multi-threaded wasm32 archives. libjpeg-turbo 3.1.3 and zlib 1.3.2 enable lossy JPEG and floating-point deflate DNG decoding. They are embedded into LibRaw's shared libraries and shipped as `libjpeg.a`/`libz.a` beside `libraw.a`/`liblcms2.a` for native static consumers, or `jpeg.lib`/`zlib.lib` beside `libraw.lib`/`liblcms2.lib` for Windows. jxrlib 1.1 adds JPEG XR via `libjxrglue` and `libjpegxr`, with shared and static libraries matching each platform. Wasm embeds a namespaced JPEG implementation into `libraw.a` and ships `libraw.a`, `liblcms2.a`, `libz.a`, `libjxrglue.a` and `libjpegxr.a`. The [package README](package/photos/README.md) documents P/Invoke names, `WasmEnableThreads`, `EnableStaticPhotos`, supported formats and licenses.
+`LightStudio.Photos` is independent of FFmpeg. It includes shared and static libraries for `android-arm64`, `android-x64`, `linux-x64`, `linux-arm64`, `win-x64`, `win-arm64`, `osx-arm64` and `osx-x64`, and separate single/multi-threaded wasm32 archives. libjpeg-turbo 3.2.1 and zlib 1.4 enable lossy JPEG and floating-point deflate DNG decoding. They are embedded into LibRaw's shared libraries and shipped as `libjpeg.a`/`libz.a` beside `libraw.a`/`liblcms2.a` for native static consumers, or `jpeg.lib`/`zlib.lib` beside `libraw.lib`/`liblcms2.lib` for Windows. jxrlib 1.1 adds JPEG XR via `libjxrglue` and `libjpegxr`, with shared and static libraries matching each platform. Wasm embeds a namespaced JPEG implementation into `libraw.a` and ships `libraw.a`, `liblcms2.a`, `libz.a`, `libjxrglue.a` and `libjpegxr.a`. The [package README](package/photos/README.md) documents P/Invoke names, `WasmEnableThreads`, `EnableStaticPhotos`, supported formats and licenses.
 
 Wasm retains JPEG ABI 80 internally. The build derives a `lightstudio_photos_` symbol prefix map from the complete JPEG archive, recompiles JPEG and LibRaw with it, then merges their archive members with `emar`. Merging alone or hidden visibility does not isolate symbols in a static wasm link. Emscripten 3.1.69 and 6.0.5's `llvm-objcopy` do not support wasm symbol localization/renaming; `--localize-hidden` leaves the global JPEG symbols unchanged. No JPEG ABI downgrade or pinned source changes are needed.
 
@@ -385,7 +385,7 @@ The [Photos workflow](.github/workflows/photos.yml) uses `ubuntu-22.04`, the old
 
 macOS uses `macos-15`, as the other Apple jobs do, and explicitly targets macOS 11.0. Intel binaries are cross-built on Apple silicon. Windows x64 shared libraries use the MinGW Win32-thread toolchain on Linux.
 
-Windows ARM64 shared libraries use [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), because GCC MinGW does not target Windows on ARM. Compilation stays on `ubuntu-22.04`, using the SHA-256-pinned 20260908 UCRT toolchain. All dependencies are built with the same LLVM-MinGW toolchain, avoiding incompatible GCC/LLVM static objects. The C++ runtime, JPEG and zlib are embedded in LibRaw, and the package includes the required toolchain notices.
+Windows ARM64 shared libraries use [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), because GCC MinGW does not target Windows on ARM. Compilation stays on `ubuntu-22.04`, using the SHA-256-pinned 20261202 UCRT toolchain. All dependencies are built with the same LLVM-MinGW toolchain, avoiding incompatible GCC/LLVM static objects. The C++ runtime, JPEG and zlib are embedded in LibRaw, and the package includes the required toolchain notices.
 
 Windows static libraries build separately on `windows-2022`, using the same clang-cl/MSVC ABI and `/MT` runtime convention as FFmpeg. [The static build script](scripts/build-photos-windows-static.sh) uses CMake for JPEG, zlib, LCMS and jxrlib and LibRaw's upstream MSVC static target, without DLL import/export definitions. Its six `.lib` files are staged under `artifacts/photos-win-<arch>-static` and packed under `static/win-<arch>`. MinGW supplies the separate DLL builds. `EnableStaticPhotos=true` with `PublishAot=true` selects the static libraries and removes the Photos DLLs from publish output.
 

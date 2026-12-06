@@ -1,6 +1,6 @@
 # LightStudio.Ffmpeg
 
-FFmpeg 9.0.2 native libraries for .NET, with AV1 decoding provided by dav1d 1.5.4, JPEG XL encoding and decoding by libjxl 0.12.0 with LCMS2 2.19.1, and DASH manifest parsing by libxml2 2.15.3.
+FFmpeg 9.1 native libraries for .NET, with AV1 decoding provided by dav1d 1.5.5, JPEG XL encoding and decoding by libjxl 0.13.0 with LCMS2 2.20, and DASH manifest parsing by libxml2 2.15.4.
 
 | Runtime | Linking | Location in the package |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ For a Windows x64 shared build:
   <NativeBindingsStatic>false</NativeBindingsStatic>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="LightStudio.Ffmpeg" Version="9.0.2.1" />
+  <PackageReference Include="LightStudio.Ffmpeg" Version="9.1.0" />
 </ItemGroup>
 ```
 
@@ -124,7 +124,7 @@ artifact root using `FFMPEG_ARTIFACTS_DIR`, then run:
 ```sh
 dotnet pack package/ffmpeg/LightStudio.Ffmpeg.csproj -c Release \
   -p:FFmpegArtifactsPath=/absolute/path/to/partial-artifacts \
-  -p:PackageVersion=9.0.2.1-prototype -o artifacts/packages
+  -p:PackageVersion=9.1.0-prototype -o artifacts/packages
 ```
 
 Only profiles actually present in that root are included. Partial packages
@@ -183,7 +183,7 @@ Set `EnableStaticFfmpeg` to link the static archives into the AOT binary instead
   <NativeBindingsStatic>true</NativeBindingsStatic>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="LightStudio.Ffmpeg" Version="9.0.2.1" />
+  <PackageReference Include="LightStudio.Ffmpeg" Version="9.1.0" />
   <DirectPInvoke Include="__Internal" />
 </ItemGroup>
 ```

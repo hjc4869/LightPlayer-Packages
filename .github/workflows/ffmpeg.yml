@@ -9,7 +9,7 @@ on:
       package_version:
         description: NuGet package version
         required: true
-        default: "9.0.2.1"
+        default: "9.1.0"
         type: string
       publish:
         description: Publish the complete package as a GitHub release

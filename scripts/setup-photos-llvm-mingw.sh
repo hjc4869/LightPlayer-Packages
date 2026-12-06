@@ -3,11 +3,11 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-version=20260908
+version=20261202
 archive_name="llvm-mingw-$version-ucrt-ubuntu-22.04-x86_64"
 toolchains="$repo_root/artifacts/toolchains"
 archive="$toolchains/$archive_name.tar.xz"
-checksum=2258c745e3155870c80793f3e8c80b28fbde11b9ff73c4c78783635b3440b092
+checksum=a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b
 
 if [[ "$(uname -sm)" != 'Linux x86_64' ]]; then
   echo 'The pinned LLVM-MinGW toolchain requires x86_64 Linux (Ubuntu 22.04 or compatible).' >&2

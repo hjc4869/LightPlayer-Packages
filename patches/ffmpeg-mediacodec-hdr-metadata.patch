@@ -21,10 +21,10 @@ transfer characteristics.
  5 files changed, 606 insertions(+), 7 deletions(-)
 
 diff --git a/configure b/configure
-index 374bd5c151..7c2baa24c0 100755
+index f5e1fbb71b..f1e0159dbe 100755
 --- a/configure
 +++ b/configure
-@@ -3612,6 +3612,7 @@ av1_cuvid_decoder_deps="cuvid CUVIDAV1PICPARAMS"
+@@ -3585,6 +3585,7 @@ av1_cuvid_decoder_deps="cuvid CUVIDAV1PICPARAMS"
  av1_d3d12va_encoder_deps="d3d12va d3d12va_av1_headers"
  av1_d3d12va_encoder_select="cbs_av1 d3d12va_encode"
  av1_mediacodec_decoder_deps="mediacodec"
@@ -32,7 +32,7 @@ index 374bd5c151..7c2baa24c0 100755
  av1_mediacodec_encoder_deps="mediacodec"
  av1_mediacodec_encoder_select="extract_extradata_bsf"
  av1_mf_encoder_deps="mediafoundation"
-@@ -3658,7 +3659,7 @@ hevc_cuvid_decoder_deps="cuvid"
+@@ -3631,7 +3632,7 @@ hevc_cuvid_decoder_deps="cuvid"
  hevc_cuvid_decoder_select="hevc_mp4toannexb_bsf"
  hevc_d3d12va_encoder_select="cbs_h265 d3d12va_encode"
  hevc_mediacodec_decoder_deps="mediacodec"
@@ -42,10 +42,10 @@ index 374bd5c151..7c2baa24c0 100755
  hevc_mediacodec_encoder_select="extract_extradata_bsf hevc_metadata"
  hevc_mf_encoder_deps="mediafoundation"
 diff --git a/libavcodec/Makefile b/libavcodec/Makefile
-index 95ba308504..c3e3f4c085 100644
+index 2ea4f9417e..fde6fa51a8 100644
 --- a/libavcodec/Makefile
 +++ b/libavcodec/Makefile
-@@ -138,7 +138,7 @@ OBJS-$(CONFIG_LPC)                     += lpc.o
+@@ -139,7 +139,7 @@ OBJS-$(CONFIG_LPC)                     += lpc.o
  OBJS-$(CONFIG_LSP)                     += lsp.o
  OBJS-$(CONFIG_LZF)                     += lzf.o
  OBJS-$(CONFIG_ME_CMP)                  += me_cmp.o
@@ -54,7 +54,7 @@ index 95ba308504..c3e3f4c085 100644
  OBJS-$(CONFIG_MPEG_ER)                 += mpeg_er.o
  OBJS-$(CONFIG_MPEGAUDIO)               += mpegaudio.o mpegaudiodec_common.o \
                                            mpegaudiodata.o
-@@ -275,7 +275,7 @@ OBJS-$(CONFIG_AURA2_DECODER)           += aura.o
+@@ -277,7 +277,7 @@ OBJS-$(CONFIG_AURA2_DECODER)           += aura.o
  OBJS-$(CONFIG_AV1_DECODER)             += av1dec.o av1_parse.o
  OBJS-$(CONFIG_AV1_CUVID_DECODER)       += cuviddec.o
  OBJS-$(CONFIG_AV1_D3D12VA_ENCODER)     += d3d12va_encode_av1.o av1_levels.o
@@ -64,16 +64,16 @@ index 95ba308504..c3e3f4c085 100644
  OBJS-$(CONFIG_AV1_NVENC_ENCODER)       += nvenc_av1.o nvenc.o
  OBJS-$(CONFIG_AV1_QSV_ENCODER)         += qsvenc_av1.o
 diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
-index bc176d8070..e72d277109 100644
+index 0551370a54..21a045b74a 100644
 --- a/libavcodec/mediacodecdec.c
 +++ b/libavcodec/mediacodecdec.c
-@@ -44,12 +44,14 @@
+@@ -45,12 +45,14 @@
  #include "jni.h"
  #include "mediacodec_wrapper.h"
  #include "mediacodecdec_common.h"
 +#include "mediacodecdec_metadata.h"
  
- typedef struct MediaCodecH264DecContext {
+ typedef struct MediaCodecContext {
  
      AVClass *avclass;
  
@@ -82,7 +82,7 @@ index bc176d8070..e72d277109 100644
  
      AVPacket buffered_pkt;
  
-@@ -68,6 +70,8 @@ static av_cold int mediacodec_decode_close(AVCodecContext *avctx)
+@@ -69,6 +71,8 @@ static av_cold int mediacodec_decode_close(AVCodecContext *avctx)
      ff_mediacodec_dec_close(avctx, s->ctx);
      s->ctx = NULL;
  
@@ -91,7 +91,7 @@ index bc176d8070..e72d277109 100644
      av_packet_unref(&s->buffered_pkt);
  
      return 0;
-@@ -318,6 +322,10 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+@@ -320,6 +324,10 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
      if (s->use_ndk_codec < 0)
          s->use_ndk_codec = !av_jni_get_java_vm(avctx);
  
@@ -102,7 +102,7 @@ index bc176d8070..e72d277109 100644
      format = ff_AMediaFormat_new(s->use_ndk_codec);
      if (!format) {
          av_log(avctx, AV_LOG_ERROR, "Failed to create media format\n");
-@@ -432,8 +440,22 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+@@ -434,8 +442,22 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
      ff_AMediaFormat_setString(format, "mime", codec_mime);
  
      if (avctx->codec_type == AVMEDIA_TYPE_VIDEO) {
@@ -125,11 +125,11 @@ index bc176d8070..e72d277109 100644
      } else {
          ff_AMediaFormat_setInt32(format, "channel-count", avctx->ch_layout.nb_channels);
          ff_AMediaFormat_setInt32(format, "sample-rate", avctx->sample_rate);
-@@ -486,6 +508,21 @@ done:
+@@ -488,6 +510,21 @@ done:
      return ret;
  }
  
-+static int mediacodec_receive(AVCodecContext *avctx, MediaCodecH264DecContext *s,
++static int mediacodec_receive(AVCodecContext *avctx, MediaCodecContext *s,
 +                              AVFrame *frame, bool wait)
 +{
 +    int ret = ff_mediacodec_dec_receive(avctx, s->ctx, frame, wait);
@@ -146,8 +146,8 @@ index bc176d8070..e72d277109 100644
 +
  static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
  {
-     MediaCodecH264DecContext *s = avctx->priv_data;
-@@ -501,7 +538,7 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+     MediaCodecContext *s = avctx->priv_data;
+@@ -503,7 +540,7 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
      }
  
      /* poll for new frame */
@@ -156,7 +156,7 @@ index bc176d8070..e72d277109 100644
      if (ret != AVERROR(EAGAIN))
          return ret;
  
-@@ -512,7 +549,7 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+@@ -514,7 +551,7 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
              index = ff_AMediaCodec_dequeueInputBuffer(s->ctx->codec, 0);
              if (index < 0) {
                  /* no space, block for an output frame to appear */
@@ -165,7 +165,7 @@ index bc176d8070..e72d277109 100644
                  /* Try again if both input port and output port return EAGAIN.
                   * If no data is consumed and no frame in output, it can make
                   * both avcodec_send_packet() and avcodec_receive_frame()
-@@ -558,12 +595,18 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+@@ -560,12 +597,18 @@ static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)
              ret = ff_mediacodec_dec_send(avctx, s->ctx, &null_pkt, true);
              if (ret < 0)
                  return ret;
@@ -186,7 +186,7 @@ index bc176d8070..e72d277109 100644
      }
  
      return AVERROR(EAGAIN);
-@@ -575,6 +618,8 @@ static void mediacodec_decode_flush(AVCodecContext *avctx)
+@@ -577,6 +620,8 @@ static void mediacodec_decode_flush(AVCodecContext *avctx)
  
      av_packet_unref(&s->buffered_pkt);
  

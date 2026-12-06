@@ -1,13 +1,13 @@
 {
   "skiasharp": {
     "url": "https://github.com/mono/SkiaSharp.git",
-    "ref": "v4.153.1",
-    "commit": "4783f51448f9b070dda4f87b83e941c9599e466e"
+    "ref": "v4.159.0",
+    "commit": "ba5e49b756852a9038d9cec881b4f02f90a954f9"
   },
   "angle": {
     "url": "https://github.com/google/angle.git",
-    "ref": "chromium/7922",
-    "commit": "7e08726e32026a0bbabd6ec8a1a90f5ab533ed66"
+    "ref": "chromium/8118",
+    "commit": "d39da9a2abc47fc5fee3711b18b461feab80d34c"
   },
   "depot_tools": {
     "url": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",

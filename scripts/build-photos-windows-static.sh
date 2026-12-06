@@ -96,7 +96,7 @@ popd >/dev/null
 cp "$source_dir/lib/libraw_static.lib" "$output/libraw.lib"
 cp "$prefix/lib/lcms2.lib" "$output/liblcms2.lib"
 cp "$prefix/lib/jpeg-static.lib" "$output/jpeg.lib"
-cp "$prefix/lib/zs.lib" "$output/zlib.lib"
+cp "$prefix/lib/libzs.lib" "$output/zlib.lib"
 
 cp -R "$source_dir/libraw" "$prefix/include/"
 python3 "$repo_root/scripts/photos-native-bindings.py" stage \

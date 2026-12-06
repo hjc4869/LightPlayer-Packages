@@ -9,8 +9,8 @@ FetchContent_Declare(sqlite_vec
   TLS_VERIFY TRUE
 )
 FetchContent_Declare(sqlite_headers
-  URL https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip
-  URL_HASH SHA256=1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032
+  URL https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip
+  URL_HASH SHA256=0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   TLS_VERIFY TRUE
 )
@@ -64,7 +64,7 @@ if(EMSCRIPTEN)
   else()
     target_compile_definitions(sqlite3 PRIVATE SQLITE_THREADSAFE=0)
   endif()
-  set(sqlite_linking "static calls to bundled SQLite 3.50.4 (libsqlite3.a)")
+  set(sqlite_linking "static calls to bundled SQLite 3.54.1 (libsqlite3.a)")
 elseif(MSVC)
   set_target_properties(vec0 PROPERTIES ARCHIVE_OUTPUT_NAME "vec0_import")
   target_compile_definitions(vec0 PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -128,10 +128,10 @@ if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
   endforeach()
   if(ANDROID)
     target_link_options(sqlite3_shared PRIVATE "LINKER:-z,defs" "LINKER:-z,max-page-size=16384")
-    set(sqlite_linking "extension API table only; bundled SQLite 3.50.4 (libsqlite3.a and libsqlite3.so)")
+    set(sqlite_linking "extension API table only; bundled SQLite 3.54.1 (libsqlite3.a and libsqlite3.so)")
   else()
     set_target_properties(sqlite3_shared PROPERTIES INSTALL_NAME_DIR "@rpath" BUILD_WITH_INSTALL_NAME_DIR YES)
-    set(sqlite_linking "extension API table only; bundled SQLite 3.50.4 (libsqlite3.a and libsqlite3.dylib)")
+    set(sqlite_linking "extension API table only; bundled SQLite 3.54.1 (libsqlite3.a and libsqlite3.dylib)")
   endif()
   install(FILES "$<TARGET_FILE:sqlite3_shared>" DESTINATION .)
 endif()
@@ -144,7 +144,7 @@ file(DOWNLOAD
   TLS_VERIFY ON
 )
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/build-info.txt"
-  "sqlite-vec ${PROJECT_VERSION}\nSource: e9f598abfa0c06b328d8fe5da9c3760cce74be10\nAmalgamation SHA256: 3acd67cb4aff080c7050926fd3cf8227905fe5b7ee3829d8ee5024ab1283cf61\nLocal fix: MSVC ARM64 64-bit popcount argument\nRID: ${SQLITE_VEC_RID}\nSQLite headers: 3.50.4\nSQLite linking: ${sqlite_linking}\nC compiler: ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}\n"
+  "sqlite-vec ${PROJECT_VERSION}\nSource: e9f598abfa0c06b328d8fe5da9c3760cce74be10\nAmalgamation SHA256: 3acd67cb4aff080c7050926fd3cf8227905fe5b7ee3829d8ee5024ab1283cf61\nLocal fix: MSVC ARM64 64-bit popcount argument\nRID: ${SQLITE_VEC_RID}\nSQLite headers: 3.54.1\nSQLite linking: ${sqlite_linking}\nC compiler: ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}\n"
 )
 if(TARGET vec0_static)
   file(APPEND "${CMAKE_CURRENT_BINARY_DIR}/build-info.txt"
@@ -159,7 +159,7 @@ elseif(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
 endif()
 if(TARGET sqlite3)
   file(APPEND "${CMAKE_CURRENT_BINARY_DIR}/build-info.txt"
-    "SQLite engine: 3.50.4\nSQLite amalgamation SHA256: 1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032\nSQLite options: SQLITE_ENABLE_COLUMN_METADATA;SQLITE_ENABLE_FTS5;SQLITE_ENABLE_RTREE\n")
+    "SQLite engine: 3.54.1\nSQLite amalgamation SHA256: 0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9\nSQLite options: SQLITE_ENABLE_COLUMN_METADATA;SQLITE_ENABLE_FTS5;SQLITE_ENABLE_RTREE\n")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/SQLite-PUBLIC-DOMAIN.txt"
     "SQLite is in the public domain.\nhttps://www.sqlite.org/copyright.html\n")
   install(FILES "$<TARGET_FILE:sqlite3>" DESTINATION .)

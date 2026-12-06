@@ -8,12 +8,12 @@ matching `Avalonia.Native` package built by the LightStudio Avalonia fork.
 
 | Component | Source |
 | --- | --- |
-| Skia / libSkiaSharp | SkiaSharp **4.153.1**, including its bundled codec dependencies |
-| HarfBuzz / libHarfBuzzSharp | **14.2.1 / 14.2.1.301**, from the same SkiaSharp release |
-| ANGLE | **chromium/7922**, complete `libANGLE_static` and `libGLESv2_static` archives |
+| Skia / libSkiaSharp | SkiaSharp **4.159.0**, including its bundled codec dependencies |
+| HarfBuzz / libHarfBuzzSharp | **15.0.0 / 15.0.0.100**, from the same SkiaSharp release |
+| ANGLE | **chromium/8118**, the revision SkiaSharp 4.159.0 pins, complete `libANGLE_static` and `libGLESv2_static` archives |
 
 The Skia set also includes the separately emitted Skottie, resource provider,
-scene graph, shaper, and JSON reader archives required by the 4.153.1 native API.
+scene graph, shaper, and JSON reader archives required by the 4.159.0 native API.
 On macOS, ANGLE is shipped for explicit use but not linked automatically;
 Skia and Avalonia.Native use the system Metal/OpenGL backends.
 
@@ -49,7 +49,7 @@ and the consuming NDK's static C++ runtime. Skia Vulkan is disabled.
 dotnet publish -c Release -r linux-x64
 ```
 
-The package requires SkiaSharp **4.153.1** and HarfBuzzSharp **14.2.1.301** managed
+The package requires SkiaSharp **4.159.0** and HarfBuzzSharp **15.0.0.100** managed
 bindings. Exact NuGet dependencies prevent accidentally pairing another native
 ABI with these archives. It has no dependencies on managed Avalonia packages;
 reference your preferred compatible Avalonia release separately and use matching

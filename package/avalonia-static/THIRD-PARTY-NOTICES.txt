@@ -2,6 +2,6 @@ This package includes native libraries under their respective upstream licenses.
 Full notices collected from each source and its dependencies are included under
 licenses/<rid>/. System libraries and OS frameworks are not redistributed.
 
-SkiaSharp 4.153.1 and Skia: https://github.com/mono/SkiaSharp
-HarfBuzz 14.2.1 / HarfBuzzSharp 14.2.1.301: same SkiaSharp release source tree
-ANGLE chromium/7922: https://github.com/google/angle
+SkiaSharp 4.159.0 and Skia: https://github.com/mono/SkiaSharp
+HarfBuzz 15.0.0 / HarfBuzzSharp 15.0.0.100: same SkiaSharp release source tree
+ANGLE chromium/8118: https://github.com/google/angle

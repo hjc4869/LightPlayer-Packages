@@ -58,7 +58,7 @@ MSYS2_ARG_CONV_EXCL='*' cmake -G Ninja \
   -DZLIB_BUILD_SHARED=OFF -DZLIB_BUILD_STATIC=ON -DZLIB_BUILD_TESTING=OFF
 cmake --build "$(cygpath -m "$build_dir/zlib-build")" --parallel "$build_jobs"
 cmake --install "$(cygpath -m "$build_dir/zlib-build")"
-cp "$zlib_prefix/lib/zs.lib" "$zlib_prefix/lib/zlib.lib"
+cp "$zlib_prefix/lib/libzs.lib" "$zlib_prefix/lib/zlib.lib"
 
 export PKG_CONFIG_LIBDIR="$dav1d_prefix/lib/pkgconfig:$libjxl_prefix/lib/pkgconfig:$libxml2_prefix/lib/pkgconfig:$opus_prefix/lib/pkgconfig"
 export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"

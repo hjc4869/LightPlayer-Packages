@@ -1,6 +1,6 @@
 # LightStudio.Photos
 
-Native **LibRaw 0.22.2**, **Little CMS 2.19.1** and **jxrlib 1.1** libraries for .NET. jxrlib provides JPEG XR encoding and decoding through its codec (`libjpegxr`) and glue API (`libjxrglue`). LibRaw includes Little CMS color management, **libjpeg-turbo 3.1.3** for lossy JPEG-compressed DNGs, and **zlib 1.3.2** for deflate-compressed floating-point DNGs. This package contains native libraries, not managed bindings.
+Native **LibRaw 0.22.3**, **Little CMS 2.20** and **jxrlib 1.1** libraries for .NET. jxrlib provides JPEG XR encoding and decoding through its codec (`libjpegxr`) and glue API (`libjxrglue`). LibRaw includes Little CMS color management, **libjpeg-turbo 3.2.1** for lossy JPEG-compressed DNGs, and **zlib 1.4** for deflate-compressed floating-point DNGs. This package contains native libraries, not managed bindings.
 
 | Runtime | Libraries | Package location |
 | --- | --- | --- |
@@ -81,11 +81,11 @@ Builds and packing require Python 3.9 or later; consumers do not. `PHOTOS_PROFIL
 - macOS: deployment target 11.0, both Apple silicon and Intel. Shared libraries resolve the bundled LCMS and JPEG XR codec libraries relative to themselves.
 - iOS: ARM64 devices and simulators, deployment target 15.0, static only; no Intel simulator archives. Build with full Xcode using `bash scripts/build-photos.sh ios-arm64` or `bash scripts/build-photos.sh iossimulator-arm64`. The matching iPhoneOS or iPhoneSimulator SDK is selected automatically. `IPHONEOS_DEPLOYMENT_TARGET` overrides the minimum for both. The macOS library feature configuration is preserved.
 - Windows x64 shared: cross-built on Linux with the GCC MinGW Win32-thread toolchain. No separately installed MinGW runtime DLLs are required.
-- Windows ARM64 shared: cross-built on Linux with LLVM-MinGW 20260908 (LLVM 23.1.1), targeting native ARM64 rather than ARM64EC. Uses the UCRT provided by Windows 10/11 on ARM. JPEG, zlib and the LLVM C++ runtime are linked statically; only the four package DLLs and Windows system DLLs are needed.
+- Windows ARM64 shared: cross-built on Linux with LLVM-MinGW 20261202 (LLVM 23.1.7), targeting native ARM64 rather than ARM64EC. Uses the UCRT provided by Windows 10/11 on ARM. JPEG, zlib and the LLVM C++ runtime are linked statically; only the four package DLLs and Windows system DLLs are needed.
 - Windows static: both architectures are built separately with clang-cl, the MSVC ABI and `/MT`, matching FFmpeg's Windows static libraries. These are true static archives, not DLL import libraries or renamed MinGW archives. Native AOT linking requires the matching MSVC tools and Windows SDK; the MinGW DLLs are not used by static publishes.
 - WebAssembly: wasm32 static archives, with separate single-threaded and pthread-enabled builds using native wasm exceptions. Applications must use a compatible Emscripten/.NET wasm toolchain and configure cross-origin isolation for browser threads.
 
-OpenMP, RawSpeed, the Adobe DNG SDK and the LCMS GPL plugins are not included. JPEG and zlib support are required at build time. libjpeg-turbo uses the JPEG v8 API, without its TurboJPEG API/tools or SIMD assembly. The upstream `lcms2.19.1` tag reports API version `2190` / Autotools version `2.19`; the source is pinned to the actual 2.19.1 release commit.
+OpenMP, RawSpeed, the Adobe DNG SDK and the LCMS GPL plugins are not included. JPEG and zlib support are required at build time. libjpeg-turbo uses the JPEG v8 API, without its TurboJPEG API/tools or SIMD assembly.
 
 jxrlib is pinned to [4creators/jxrlib](https://github.com/4creators/jxrlib) commit `f7521879862b9085318e814c6157490dd9dbbdb4`. The portable ANSI codec and glue sources are built without upstream command-line tools or test-format helpers. Build-local compatibility fixes supply missing declarations, correct transcoder return types for wasm, avoid a Windows CRT byte-swap collision, and preserve 64-bit pointers on Windows. Both libraries retain their public native APIs; JPEG XR symbols are not namespaced.
 

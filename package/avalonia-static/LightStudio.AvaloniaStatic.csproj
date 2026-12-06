@@ -6,7 +6,7 @@
     <PackageId>LightStudio.AvaloniaStatic</PackageId>
     <Version>12.1.4</Version>
     <Authors>LightStudio</Authors>
-    <Description>Static SkiaSharp 4.153.1, HarfBuzzSharp 14.2.1.301, and ANGLE libraries for NativeAOT on Windows, Linux, macOS, and Android, x64 and ARM64. Static Avalonia.Native libraries are included in the matching Avalonia.Native package from the LightStudio Avalonia fork.</Description>
+    <Description>Static SkiaSharp 4.159.0, HarfBuzzSharp 15.0.0.100, and ANGLE libraries for NativeAOT on Windows, Linux, macOS, and Android, x64 and ARM64. Static Avalonia.Native libraries are included in the matching Avalonia.Native package from the LightStudio Avalonia fork.</Description>
     <PackageTags>Avalonia;SkiaSharp;HarfBuzzSharp;ANGLE;NativeAOT;static;android;macos;linux;windows</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -18,8 +18,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SkiaSharp" Version="[4.153.1]" />
-    <PackageReference Include="HarfBuzzSharp" Version="[14.2.1.301]" />
+    <PackageReference Include="SkiaSharp" Version="[4.159.0]" />
+    <PackageReference Include="HarfBuzzSharp" Version="[15.0.0.100]" />
     <None Include="build/LightStudio.AvaloniaStatic.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="README.md;THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
     <_UnixRid Include="android-x64;android-arm64;osx-x64;osx-arm64;linux-x64;linux-arm64" />

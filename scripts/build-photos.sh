@@ -71,7 +71,7 @@ case "$target" in
     thread_args=(--without-threads)
     ;;
   win-arm64)
-    llvm_mingw_home="${LLVM_MINGW_HOME:-$repo_root/artifacts/toolchains/llvm-mingw-20260908-ucrt-ubuntu-22.04-x86_64}"
+    llvm_mingw_home="${LLVM_MINGW_HOME:-$repo_root/artifacts/toolchains/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64}"
     mingw_prefix="$llvm_mingw_home/bin/aarch64-w64-mingw32-"
     CC="${mingw_prefix}clang" CXX="${mingw_prefix}clang++"
     AR="${mingw_prefix}ar" RANLIB="${mingw_prefix}ranlib"
