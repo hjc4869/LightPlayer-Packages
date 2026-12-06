@@ -52,6 +52,10 @@ def checkout(name, work):
 
 def prepare_depot_tools(work, system):
     os.environ.update(DEPOT_TOOLS_UPDATE="0", DEPOT_TOOLS_WIN_TOOLCHAIN="0")
+    if system != "win":
+        # depot_tools' ninja wrapper requires a bootstrapped CIPD Python unless told
+        # to use the host's; Windows is bootstrapped by win_tools.bat below.
+        os.environ["DEPOT_TOOLS_BOOTSTRAP_PYTHON3"] = "0"
     depot = checkout("depot_tools", work)
     os.environ["PATH"] = str(depot) + os.pathsep + os.environ["PATH"]
     if system == "win":
@@ -70,6 +74,21 @@ def sync_skia_deps(source):
     elif replacement not in content:
         raise RuntimeError("Skia dependency sync changed; review the serial checkout patch")
     run_with_retries(sys.executable, sync_script, cwd=source)
+
+
+def patch_harfbuzz(skia):
+    # Backport of harfbuzz/harfbuzz@12688a8: the Windows SDK's NAN macro is not a
+    # constant expression for clang-cl, so the constexpr sentinel fails to compile.
+    header = skia / "third_party/externals/harfbuzz/src/hb-ot-layout-common.hh"
+    content = header.read_text()
+    marker = "  static constexpr float INVALID = NAN;\n"
+    replacement = "  static constexpr float INVALID = std::numeric_limits<float>::quiet_NaN ();\n"
+    include = '#include "hb.hh"\n'
+    if content.count(marker) == 1 and content.count(include) == 1:
+        content = content.replace(marker, replacement).replace(include, include + "#include <limits>\n")
+        header.write_text(content)
+    elif replacement not in content:
+        raise RuntimeError("HarfBuzz scalar cache changed; review the NaN sentinel patch")
 
 
 def gn_value(value):
@@ -119,6 +138,7 @@ def angle_args(rid):
         angle_build_tests=False, build_angle_deqp_tests=False,
         angle_enable_swiftshader=False, angle_enable_vulkan=False,
         angle_enable_wgpu=False, angle_enable_cl=False, angle_use_wayland=False,
+        angle_enable_perfetto=False,
     )
     if system == "linux":
         options.update(use_sysroot=False, is_clang=arch != "arm64")
@@ -239,6 +259,7 @@ def main():
     run("git", "-C", skia_sharp, "submodule", "update", "--init", "--depth", "1", "externals/skia")
     skia = skia_sharp / "externals/skia"
     sync_skia_deps(skia)
+    patch_harfbuzz(skia)
     gn = skia / "bin" / ("gn.exe" if system == "win" else "gn")
     build = build_gn(skia, args.rid, skia_args(args.rid), ["skia", "SkiaSharp", "HarfBuzzSharp"], gn, jobs)
     skia_components = ["skia", "SkiaSharp", "HarfBuzzSharp", "skottie", "skresources", "sksg", "skshaper", "jsonreader"]

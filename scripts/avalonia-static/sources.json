@@ -11,7 +11,7 @@
   },
   "depot_tools": {
     "url": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",
-    "ref": "8fecc592a290769242d5098666cee8d29b7f0523",
-    "commit": "8fecc592a290769242d5098666cee8d29b7f0523"
+    "ref": "b1c2e86792a7f2b6576c181b7327ddd53b1a42a8",
+    "commit": "b1c2e86792a7f2b6576c181b7327ddd53b1a42a8"
   }
 }
