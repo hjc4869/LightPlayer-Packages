@@ -66,11 +66,11 @@ def prepare_depot_tools(work, system):
 
 def sync_skia_deps(source):
     sync_script = source / "tools/git-sync-deps"
-    content = sync_script.read_text()
+    content = sync_script.read_text(encoding="utf-8")
     marker = "  multithread(git_checkout_to_directory, list_of_arg_lists)"
     replacement = "  for args in list_of_arg_lists:\n    git_checkout_to_directory(*args)"
     if content.count(marker) == 1:
-        sync_script.write_text(content.replace(marker, replacement))
+        sync_script.write_text(content.replace(marker, replacement), encoding="utf-8")
     elif replacement not in content:
         raise RuntimeError("Skia dependency sync changed; review the serial checkout patch")
     run_with_retries(sys.executable, sync_script, cwd=source)
@@ -80,13 +80,13 @@ def patch_harfbuzz(skia):
     # Backport of harfbuzz/harfbuzz@12688a8: the Windows SDK's NAN macro is not a
     # constant expression for clang-cl, so the constexpr sentinel fails to compile.
     header = skia / "third_party/externals/harfbuzz/src/hb-ot-layout-common.hh"
-    content = header.read_text()
+    content = header.read_text(encoding="utf-8")
     marker = "  static constexpr float INVALID = NAN;\n"
     replacement = "  static constexpr float INVALID = std::numeric_limits<float>::quiet_NaN ();\n"
     include = '#include "hb.hh"\n'
     if content.count(marker) == 1 and content.count(include) == 1:
         content = content.replace(marker, replacement).replace(include, include + "#include <limits>\n")
-        header.write_text(content)
+        header.write_text(content, encoding="utf-8")
     elif replacement not in content:
         raise RuntimeError("HarfBuzz scalar cache changed; review the NaN sentinel patch")
 
@@ -182,7 +182,7 @@ def stage_archive(build, name, destination):
 
 def patch_angle(source):
     build_file = source / "BUILD.gn"
-    content = build_file.read_text()
+    content = build_file.read_text(encoding="utf-8")
     marker = 'angle_static_library("libGLESv2_static") {\n'
     replacement = ('angle_static_library("libANGLE_static") {\n'
                    '  complete_static_lib = true\n  public_deps = [ ":libANGLE" ]\n}\n\n'
@@ -190,7 +190,7 @@ def patch_angle(source):
     if 'angle_static_library("libANGLE_static")' not in content:
         if content.count(marker) != 1:
             raise RuntimeError("ANGLE static target changed; review archive patch")
-        build_file.write_text(content.replace(marker, replacement))
+        build_file.write_text(content.replace(marker, replacement), encoding="utf-8")
 
 
 def prepare_angle(source, system):
@@ -207,14 +207,14 @@ def prepare_angle(source, system):
     if system == "android":
         custom_ndk = '  android_ndk_root = ' + gn_value(Path(os.environ["ANDROID_NDK_HOME"]).resolve().as_posix())
         if config.exists():
-            config.write_text(config.read_text().replace(custom_ndk, original_ndk))
+            config.write_text(config.read_text(encoding="utf-8").replace(custom_ndk, original_ndk), encoding="utf-8")
     run_with_retries("gclient", "sync", "--no-history", "--jobs", "1", cwd=source)
     patch_angle(source)
     if system == "android":
-        content = config.read_text()
+        content = config.read_text(encoding="utf-8")
         if original_ndk not in content:
             raise RuntimeError("Chromium Android NDK path changed; review the r28c override")
-        config.write_text(content.replace(original_ndk, custom_ndk))
+        config.write_text(content.replace(original_ndk, custom_ndk), encoding="utf-8")
 
 
 def copy_licenses(source, destination):
