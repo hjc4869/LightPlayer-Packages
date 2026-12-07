@@ -101,10 +101,16 @@ jobs:
         if: matrix.platform != 'linux'
         with:
           python-version: "3.12"
+      - name: Install Windows SDK
+        id: windows-sdk
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: ./scripts/avalonia-static/install-windows-sdk.ps1
       - uses: ilammy/msvc-dev-cmd@v1
         if: matrix.platform == 'windows'
         with:
           arch: ${{ matrix.toolchain_arch }}
+          sdk: ${{ steps.windows-sdk.outputs.version }}
       - name: Set up Windows native tools
         if: matrix.platform == 'windows'
         run: |

@@ -27,7 +27,7 @@ source revisions and build arguments in `build-info/` and upstream notices in
 | RIDs | Native build baseline |
 | --- | --- |
 | `linux-x64`, `linux-arm64` | Ubuntu 24.04 / glibc 2.39 build environment |
-| `win-x64`, `win-arm64` | Windows 10+, Visual Studio 2022, static MSVC CRT |
+| `win-x64`, `win-arm64` | Windows 10+, Visual Studio 2022, Windows SDK 10.0.28000, static MSVC CRT |
 | `osx-x64`, `osx-arm64` | macOS 11+, Metal and OpenGL; backend archives ship in Avalonia.Native |
 | `android-x64`, `android-arm64` | API 27, NDK r28c, PIC archives; final links request 16 KB pages |
 
@@ -103,6 +103,9 @@ configuration, and checks the macOS Metal compiler before building.
 The depot-tools checkout keeps the directory name `depot_tools` so its Ninja
 wrapper can find the installed Ninja without calling itself. Windows explicitly
 bootstraps depot-tools, including its Git wrapper, before dependency sync.
+Windows jobs first install Windows SDK 10.0.28000.0, the version SkiaSharp and
+ANGLE's Chromium toolchain pin, using `scripts/avalonia-static/install-windows-sdk.ps1`
+with Microsoft's SHA-256-checked installer.
 
 Local build, with the same host tools as the workflow:
 
