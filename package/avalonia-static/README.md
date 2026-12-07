@@ -14,6 +14,9 @@ matching `Avalonia.Native` package built by the LightStudio Avalonia fork.
 
 The Skia set also includes the separately emitted Skottie, resource provider,
 scene graph, shaper, and JSON reader archives required by the 4.159.0 native API.
+Linux Skia carries the fontconfig enumeration fix from mono/SkiaSharp#5210, so
+font patterns without a family (such as stale WOFF/WOFF2 cache entries) no longer
+hang font manager startup.
 On macOS, ANGLE is shipped for explicit use but not linked automatically;
 Skia and Avalonia.Native use the system Metal/OpenGL backends.
 

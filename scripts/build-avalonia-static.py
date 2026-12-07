@@ -91,6 +91,24 @@ def patch_harfbuzz(skia):
         raise RuntimeError("HarfBuzz scalar cache changed; review the NaN sentinel patch")
 
 
+def patch_fontconfig(skia):
+    # mono/SkiaSharp#5210 (skia:571626895): fontconfig returns FcResultNoMatch for every
+    # id of a pattern without the object, e.g. stale WOFF cache entries, so these
+    # enumeration loops never ended and SkFontMgr::RefDefault() hung on Linux.
+    source = skia / "src/ports/SkFontMgr_fontconfig.cpp"
+    content = source.read_text(encoding="utf-8")
+    check = "if (FcResultNoId == result) {"
+    fixed = "if (FcResultNoId == result || FcResultNoMatch == result) {"
+    loops = ["FcPatternGetString(current, FC_FAMILY, id, &fcFamilyName);\n                    ",
+             "FcPatternGetCharSet(font, FC_CHARSET, charSetId, &matchCharSet);\n            "]
+    if all(content.count(loop + check) == 1 for loop in loops):
+        for loop in loops:
+            content = content.replace(loop + check, loop + fixed)
+        source.write_text(content, encoding="utf-8")
+    elif not all(loop + fixed in content for loop in loops):
+        raise RuntimeError("Skia fontconfig enumeration changed; review the FcResultNoMatch patch")
+
+
 def gn_value(value):
     return json.dumps(value).replace("$", "\\$")
 
@@ -260,7 +278,8 @@ def main():
     skia = skia_sharp / "externals/skia"
     sync_skia_deps(skia)
     patch_harfbuzz(skia)
-    gn = skia / "bin" / ("gn.exe" if system == "win" else "gn")
+    patch_fontconfig(skia)
+    gn =skia / "bin" / ("gn.exe" if system == "win" else "gn")
     build = build_gn(skia, args.rid, skia_args(args.rid), ["skia", "SkiaSharp", "HarfBuzzSharp"], gn, jobs)
     skia_components = ["skia", "SkiaSharp", "HarfBuzzSharp", "skottie", "skresources", "sksg", "skshaper", "jsonreader"]
     skia_names = [f"{name}.lib" if system == "win" else f"lib{name}.a" for name in skia_components]
