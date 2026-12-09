@@ -67,6 +67,7 @@ export MSYS2_ARG_CONV_EXCL=
 parsers=(
   aac aac_latm flac mpegaudio tak vorbis h264 hevc mpeg4video mpegvideo
   vp8 vp9 av1 vvc vc1 rv34 mjpeg h263 ac3 dca opus mlp png webp jpegxl
+  dvbsub dvdsub
 )
 demuxers=(
   aac loas ape asf dash hls mov mxf rm matroska mpegts mpegps flv avi
@@ -75,11 +76,15 @@ demuxers=(
   pcm_f64be pcm_f64le pcm_mulaw pcm_s16be pcm_s16le pcm_s24be pcm_s24le
   pcm_s32be pcm_s32le pcm_s8 pcm_u16be pcm_u16le pcm_u24be pcm_u24le
   pcm_u32be pcm_u32le pcm_u8 image2 image2pipe image_j2k_pipe image_jpeg_pipe image_png_pipe
-  image_webp_pipe image_tiff_pipe image_jpegxl_pipe jpegxl_anim webp_anim apng sup
+  image_webp_pipe image_tiff_pipe image_jpegxl_pipe jpegxl_anim webp_anim apng
+  sup ass srt webvtt vobsub lrc microdvd sami subviewer subviewer1 scc realtext jacosub mpl2 pjs stl vplayer
   dnxhd
 )
 decoders=(
-  libdav1d libjxl libjxl_anim pgssub aac aac_latm alac ape atrac3 cook flac
+  libdav1d libjxl libjxl_anim
+  pgssub dvdsub dvbsub xsub ass ssa subrip srt webvtt movtext text ccaption
+  sami microdvd subviewer subviewer1 realtext jacosub mpl2 pjs stl vplayer
+  aac aac_latm alac ape atrac3 cook flac
   mp3float ra_144 ra_288 ralf sipr wavpack tak tta vorbis
   wmalossless wmapro wmav1 wmav2 h264 hevc rawvideo mpeg1video mpeg2video mpeg4
   dnxhd ffv1 jpeg2000 msmpeg4v1 msmpeg4v2 msmpeg4v3 rv10 rv20 rv30 rv40 rv60
@@ -154,7 +159,15 @@ for linkage in static shared; do
   done
   grep -q "^#define CONFIG_SHARED $shared$" config.h
   grep -q "^#define CONFIG_STATIC $((1 - shared))$" config.h
-  for component in DASH_DEMUXER HLS_DEMUXER FILE_PROTOCOL SUP_DEMUXER PGSSUB_DECODER \
+  for component in DASH_DEMUXER HLS_DEMUXER FILE_PROTOCOL \
+    SUP_DEMUXER ASS_DEMUXER SRT_DEMUXER WEBVTT_DEMUXER VOBSUB_DEMUXER LRC_DEMUXER \
+    MICRODVD_DEMUXER SAMI_DEMUXER SUBVIEWER_DEMUXER SUBVIEWER1_DEMUXER SCC_DEMUXER \
+    REALTEXT_DEMUXER JACOSUB_DEMUXER MPL2_DEMUXER PJS_DEMUXER STL_DEMUXER VPLAYER_DEMUXER \
+    PGSSUB_DECODER DVDSUB_DECODER DVBSUB_DECODER XSUB_DECODER ASS_DECODER SSA_DECODER \
+    SUBRIP_DECODER SRT_DECODER WEBVTT_DECODER MOVTEXT_DECODER TEXT_DECODER CCAPTION_DECODER \
+    SAMI_DECODER MICRODVD_DECODER SUBVIEWER_DECODER SUBVIEWER1_DECODER REALTEXT_DECODER \
+    JACOSUB_DECODER MPL2_DECODER PJS_DECODER STL_DECODER VPLAYER_DECODER \
+    DVBSUB_PARSER DVDSUB_PARSER \
     RAWVIDEO_DECODER RAWVIDEO_DEMUXER AAC_LATM_DECODER WAVPACK_DECODER FFV1_DECODER \
     DNXHD_DECODER JPEG2000_DECODER RA_144_DECODER RA_288_DECODER RALF_DECODER \
     COOK_DECODER ATRAC3_DECODER SIPR_DECODER RV10_DECODER RV20_DECODER RV30_DECODER \

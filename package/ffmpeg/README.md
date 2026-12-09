@@ -43,6 +43,16 @@ family in RealMedia (`rm`). RealVideo (`rv10`, `rv20`, `rv30`, `rv40`, `rv60`)
 is also enabled. Video decoding includes FFV1, DNxHD, JPEG 2000, and VVC; MXF
 and raw DNxHD, JPEG 2000, and VVC streams have matching demuxers.
 
+## Subtitles
+
+Common text and bitmap subtitle decoders (`ass`, `ssa`, `subrip`, `srt`,
+`webvtt`, `movtext`, `text`, `ccaption`, `sami`, `microdvd`, `subviewer`,
+`subviewer1`, `realtext`, `jacosub`, `mpl2`, `pjs`, `stl`, `vplayer`, `pgssub`,
+`dvdsub`, `dvbsub`, and `xsub`), the `dvdsub` and `dvbsub` parsers, and
+matching standalone subtitle demuxers (`sup`, `ass`, `srt`, `webvtt`, `vobsub`,
+`lrc`, `microdvd`, `sami`, `subviewer`, `subviewer1`, `scc`, `realtext`,
+`jacosub`, `mpl2`, `pjs`, `stl`, and `vplayer`) are enabled on every runtime.
+
 ## Shared libraries
 
 Shared libraries are deployed automatically by the .NET SDK on Android, macOS, and Windows. Android sonames are unversioned (`libavcodec.so`), macOS dylibs use `@rpath` install names with an `@loader_path` rpath for sibling dependencies, and Windows DLLs use versioned names (`avcodec-63.dll`). FFmpeg's internal dependencies resolve from the application's native library directory. dav1d and libjxl are linked statically into the codec library and libxml2 into the format library, without adding runtime library dependencies. macOS and Windows also embed libopus in the codec library and ship its separate archive for static linking.

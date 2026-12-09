@@ -148,6 +148,8 @@ emconfigure "$ffmpeg_dir/configure" \
   --enable-parser=png \
   --enable-parser=webp \
   --enable-parser=jpegxl \
+  --enable-parser=dvbsub \
+  --enable-parser=dvdsub \
   --enable-demuxer=aac \
   --enable-demuxer=loas \
   --enable-demuxer=ape \
@@ -209,7 +211,44 @@ emconfigure "$ffmpeg_dir/configure" \
   --enable-demuxer=webp_anim \
   --enable-demuxer=apng \
   --enable-demuxer=sup \
+  --enable-demuxer=ass \
+  --enable-demuxer=srt \
+  --enable-demuxer=webvtt \
+  --enable-demuxer=vobsub \
+  --enable-demuxer=lrc \
+  --enable-demuxer=microdvd \
+  --enable-demuxer=sami \
+  --enable-demuxer=subviewer \
+  --enable-demuxer=subviewer1 \
+  --enable-demuxer=scc \
+  --enable-demuxer=realtext \
+  --enable-demuxer=jacosub \
+  --enable-demuxer=mpl2 \
+  --enable-demuxer=pjs \
+  --enable-demuxer=stl \
+  --enable-demuxer=vplayer \
   --enable-decoder=pgssub \
+  --enable-decoder=dvdsub \
+  --enable-decoder=dvbsub \
+  --enable-decoder=xsub \
+  --enable-decoder=ass \
+  --enable-decoder=ssa \
+  --enable-decoder=subrip \
+  --enable-decoder=srt \
+  --enable-decoder=webvtt \
+  --enable-decoder=movtext \
+  --enable-decoder=text \
+  --enable-decoder=ccaption \
+  --enable-decoder=sami \
+  --enable-decoder=microdvd \
+  --enable-decoder=subviewer \
+  --enable-decoder=subviewer1 \
+  --enable-decoder=realtext \
+  --enable-decoder=jacosub \
+  --enable-decoder=mpl2 \
+  --enable-decoder=pjs \
+  --enable-decoder=stl \
+  --enable-decoder=vplayer \
   --enable-decoder=aac \
   --enable-decoder=aac_latm \
   --enable-decoder=alac \
@@ -346,7 +385,15 @@ for protocol in HTTP HTTPS TCP TLS; do
 done
 
 for component in DASH_DEMUXER HLS_DEMUXER FILE_PROTOCOL \
-  PGSSUB_DECODER SUP_DEMUXER RAWVIDEO_DECODER RAWVIDEO_DEMUXER \
+  SUP_DEMUXER ASS_DEMUXER SRT_DEMUXER WEBVTT_DEMUXER VOBSUB_DEMUXER LRC_DEMUXER \
+  MICRODVD_DEMUXER SAMI_DEMUXER SUBVIEWER_DEMUXER SUBVIEWER1_DEMUXER SCC_DEMUXER \
+  REALTEXT_DEMUXER JACOSUB_DEMUXER MPL2_DEMUXER PJS_DEMUXER STL_DEMUXER VPLAYER_DEMUXER \
+  PGSSUB_DECODER DVDSUB_DECODER DVBSUB_DECODER XSUB_DECODER ASS_DECODER SSA_DECODER \
+  SUBRIP_DECODER SRT_DECODER WEBVTT_DECODER MOVTEXT_DECODER TEXT_DECODER CCAPTION_DECODER \
+  SAMI_DECODER MICRODVD_DECODER SUBVIEWER_DECODER SUBVIEWER1_DECODER REALTEXT_DECODER \
+  JACOSUB_DECODER MPL2_DECODER PJS_DECODER STL_DECODER VPLAYER_DECODER \
+  DVBSUB_PARSER DVDSUB_PARSER \
+  RAWVIDEO_DECODER RAWVIDEO_DEMUXER \
   AAC_LATM_DECODER WAVPACK_DECODER FFV1_DECODER DNXHD_DECODER JPEG2000_DECODER \
   RA_144_DECODER RA_288_DECODER RALF_DECODER COOK_DECODER ATRAC3_DECODER \
   SIPR_DECODER RV10_DECODER RV20_DECODER RV30_DECODER RV40_DECODER RV60_DECODER \
