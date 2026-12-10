@@ -1,0 +1,72 @@
+name: Build and publish LightStudio.NativeBindings
+
+on:
+  push:
+    tags:
+      - "native-bindings-v*"
+  workflow_dispatch:
+    inputs:
+      package_version:
+        description: NuGet package version
+        required: true
+        default: "1.0.0"
+        type: string
+      publish:
+        description: Publish the NativeBindings package as a GitHub release
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-bindings-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pack-and-publish:
+    name: Pack LightStudio.NativeBindings
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check workflow
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 .github/workflows/native-bindings.yml
+      - name: Resolve package version
+        id: version
+        env:
+          DISPATCH_VERSION: ${{ inputs.package_version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            package_version="$DISPATCH_VERSION"
+          else
+            package_version="${GITHUB_REF_NAME#native-bindings-v}"
+          fi
+          if [[ ! "$package_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            printf 'Invalid NuGet package version: %s\n' "$package_version" >&2
+            exit 1
+          fi
+          echo "value=$package_version" >> "$GITHUB_OUTPUT"
+      - name: Pack parser, generator, and MSBuild integration
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
+        run: dotnet pack package/native-bindings/LightStudio.NativeBindings.csproj -c Release -o artifacts/packages -p:PackageVersion="$PACKAGE_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LightStudio.NativeBindings-nuget
+          path: artifacts/packages/LightStudio.NativeBindings.*.nupkg
+          if-no-files-found: error
+      - name: Publish GitHub release
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: native-bindings-v${{ steps.version.outputs.value }}
+          target_commitish: ${{ github.sha }}
+          name: LightStudio.NativeBindings ${{ steps.version.outputs.value }}
+          files: artifacts/packages/LightStudio.NativeBindings.*.nupkg
+          fail_on_unmatched_files: true
+          generate_release_notes: true

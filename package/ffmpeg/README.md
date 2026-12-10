@@ -57,11 +57,11 @@ matching standalone subtitle demuxers (`sup`, `ass`, `srt`, `webvtt`, `vobsub`,
 
 Shared libraries are deployed automatically by the .NET SDK on Android, macOS, and Windows. Android sonames are unversioned (`libavcodec.so`), macOS dylibs use `@rpath` install names with an `@loader_path` rpath for sibling dependencies, and Windows DLLs use versioned names (`avcodec-63.dll`). FFmpeg's internal dependencies resolve from the application's native library directory. dav1d and libjxl are linked statically into the codec library and libxml2 into the format library, without adding runtime library dependencies. macOS and Windows also embed libopus in the codec library and ship its separate archive for static linking.
 
-Generate managed declarations with the NativeBindings toolkit using the package's exact-build headers and profiles. Shared deployment works with ordinary .NET applications and NativeAOT; leave `EnableStaticFfmpeg` unset or `false` and set `NativeBindingsStatic` to `false`.
+Generate managed declarations with LightStudio.NativeBindings using the package's exact-build headers and profiles. Shared deployment works with ordinary .NET applications and NativeAOT; leave `EnableStaticFfmpeg` unset or `false` and set `NativeBindingsStatic` to `false`.
 
 ## NativeBindings
 
-Import the NativeBindings toolkit separately in the project generating the managed declarations, following the same pattern as LightPlayer's FFmpeg shim. This package supplies the native libraries and profiles, not the toolkit or generated managed API.
+Reference the [LightStudio.NativeBindings](../native-bindings/README.md) package separately, as its README describes, and enable bindings in the project generating the managed declarations. This package supplies the native libraries and profiles, not the binding generator or generated managed API.
 
 For a Windows x64 shared build:
 
@@ -96,7 +96,7 @@ public static unsafe partial class Ffmpeg;
 
 Call FFmpeg through the generated `Ffmpeg` declarations. Configure the provider in this project; the package does not configure bindings for unrelated native libraries.
 
-Select one exact profile from `native-bindings/manifest.json`. Windows uses `<rid>-shared` or `<rid>-static`; Android and Apple use their RID. Browser profiles are `wasm-st-em3`, `wasm-mt-em3`, `wasm-st-em6`, and `wasm-mt-em6`, matching the application's threading model and Emscripten generation. Set `NativeBindingsStatic` to `true` for static NativeAOT, iOS, and browser builds to generate `__Internal` imports. Binding generation and native linking are separate: configure the package's linking settings below as well. Platform SDK/system headers must come from the matching toolchain.
+The profile matching the runtime and linkage, and for browser builds the threading model and Emscripten version, is selected automatically; `NativeBindingsProfile` selects one explicitly. Windows uses `<rid>-shared` or `<rid>-static`; Android and Apple use their RID. Browser profiles are `wasm-st-em3`, `wasm-mt-em3`, `wasm-st-em6`, and `wasm-mt-em6`, matching the application's threading model and Emscripten generation. Set `NativeBindingsStatic` to `true` for static NativeAOT, iOS, and browser builds to generate `__Internal` imports. Binding generation and native linking are separate: configure the package's linking settings below as well. Platform SDK/system headers must come from the matching toolchain.
 
 ## Exact-build headers and profiles
 
@@ -147,7 +147,7 @@ Target `ios-arm64` for devices or `iossimulator-arm64` for the ARM64 simulator
 with .NET for iOS. The SDK automatically links the `.a`
 assets in `runtimes/<rid>/native/`; no package-specific linking targets,
 manual archive references, or `EnableStaticFfmpeg` setting are needed. Use
-NativeBindings with `NativeBindingsStatic=true` and the matching RID profile
+LightStudio.NativeBindings with `NativeBindingsStatic=true` and the matching RID profile
 to generate `__Internal` imports.
 
 The build targets iOS 15 or later and includes the common decoding and demuxing
@@ -198,7 +198,7 @@ Set `EnableStaticFfmpeg` to link the static archives into the AOT binary instead
 </ItemGroup>
 ```
 
-Use `android-arm64`, `android-x64`, `win-x64`, `win-arm64`, or `osx-arm64`. Import the NativeBindings toolkit and declare the FFmpeg headers as above, selecting the matching static profile and setting `NativeBindingsStatic=true`. Call the generated declarations through `__Internal`; `DirectPInvoke` configures those imports as direct calls for NativeAOT.
+Use `android-arm64`, `android-x64`, `win-x64`, `win-arm64`, or `osx-arm64`. Reference LightStudio.NativeBindings and declare the FFmpeg headers as above, selecting the matching static profile and setting `NativeBindingsStatic=true`. Call the generated declarations through `__Internal`; `DirectPInvoke` configures those imports as direct calls for NativeAOT.
 
 The package adds the native archives and required system libraries: `mfuuid`, `ole32`, `strmiids`, `user32`, and `bcrypt` on Windows; `c++`, `z`, `CoreMedia`, `CoreVideo`, and `VideoToolbox` on macOS; `c++_static`, `c++abi`, `z`, `android`, `mediandk`, `log`, `dl`, and `m` on Android. This package's shared libraries are removed from static publish output. `EnableStaticFfmpeg` is ignored without `PublishAot` and on unsupported RIDs. `LightStudioFfmpegStaticLibraryDir` can override the archive directory for local builds; Android and Windows consumers fail early if any required archive is missing.
 

@@ -10,6 +10,7 @@ This repository builds native, managed, and data-only NuGet packages for .NET:
 - [LightStudio.AvaloniaStatic](package/avalonia-static/README.md): Static SkiaSharp 4.159.0, HarfBuzzSharp 15.0.0.100, and ANGLE for Windows, Linux, macOS, and Android on x64 and ARM64, with no managed Avalonia dependency.
 - [LightStudio.GeoNames](package/geonames/README.md): Data-only offline cities1000 database with country and administrative names, seven name languages, stable GeoNames IDs, and a balanced spherical search index. Its independent workflow builds from GeoNames snapshots and packages the gzip-compressed binary with provenance, attribution, and MSBuild paths for embedding.
 - [LightStudio.Fonts](package/fonts/README.md): Data-only Noto Sans CJK SC Regular and Bold OpenType fonts, with the SIL Open Font License and an MSBuild asset directory. Its independent workflow packs the fonts and publishes GitHub releases.
+- [LightStudio.NativeBindings](package/native-bindings/README.md): Build-time C bindings for .NET. Its MSBuild integration, libclang-based parser, and source generator emit target-specific P/Invoke declarations, constants, and native types from C headers, including the NativeBindings profiles of the native packages above. Its independent workflow packs the tools and publishes GitHub releases.
 
 The workflows build, stage, pack, and upload artifacts without post-build tests or validation. Pre-build lint and toolchain/configuration checks remain enabled.
 
@@ -119,7 +120,7 @@ dotnet add package LightStudio.Ffmpeg --version 9.1.0
 
 ### Android, macOS, and Windows
 
-The shared libraries are deployed by the .NET SDK from `runtimes/<rid>/native`; static linking is opt-in. Generate the managed API with the NativeBindings toolkit from the package's exact-build headers and profiles, with `NativeBindingsStatic=false` for shared imports. See the [NativeBindings example](package/ffmpeg/README.md#nativebindings) for the project properties and `[Include]` declarations. The macOS binaries target macOS 11.0 or later, the Android build script defaults to API 21 (the publishing workflow selects API 35), and Windows targets Windows 10 or later.
+The shared libraries are deployed by the .NET SDK from `runtimes/<rid>/native`; static linking is opt-in. Generate the managed API with [LightStudio.NativeBindings](package/native-bindings/README.md) from the package's exact-build headers and profiles, with `NativeBindingsStatic=false` for shared imports. See the [NativeBindings example](package/ffmpeg/README.md#nativebindings) for the project properties and `[Include]` declarations. The macOS binaries target macOS 11.0 or later, the Android build script defaults to API 21 (the publishing workflow selects API 35), and Windows targets Windows 10 or later.
 
 ### iOS ARM64
 
@@ -159,7 +160,7 @@ The package adds the correct archives as `NativeFileReference` items automatical
 
 ### Static linking with native AOT
 
-In a project that imports the NativeBindings toolkit:
+In a project that references LightStudio.NativeBindings:
 
 ```xml
 <PropertyGroup>

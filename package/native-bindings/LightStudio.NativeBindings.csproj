@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <PackageId>LightStudio.NativeBindings</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>LightStudio</Authors>
+    <Description>Build-time C bindings for .NET. Generates target-specific P/Invoke declarations, constants, and native types from C headers through libclang, for trimming and NativeAOT, with per-target output separation and native package, pkg-config, explicit, and Android NDK providers.</Description>
+    <PackageTags>interop;pinvoke;native;bindings;libclang;source-generator;nativeaot;msbuild</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/hjc4869/LightPlayer-Packages</RepositoryUrl>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="build/LightStudio.NativeBindings.props;build/LightStudio.NativeBindings.targets;build/LightStudio.NativeBindings.Selection.targets" Pack="true" PackagePath="build/" />
+  </ItemGroup>
+
+  <!-- The parser runs on the build host's dotnet; the generator is added as an analyzer to projects that enable bindings. -->
+  <Target Name="BuildNativeBindingsTools" BeforeTargets="_LoadPackInputItems">
+    <PropertyGroup>
+      <_NativeBindingsToolsDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'tools'))</_NativeBindingsToolsDirectory>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_NativeBindingsToolsDirectory)" />
+    <MSBuild Projects="Parser/LightStudio.NativeBindings.Parser.csproj" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="Parser/LightStudio.NativeBindings.Parser.csproj" Targets="Publish"
+             Properties="Configuration=$(Configuration);PublishDir=$(_NativeBindingsToolsDirectory)parser/" RemoveProperties="RuntimeIdentifier;TargetFramework" />
+    <MSBuild Projects="Generator/LightStudio.NativeBindings.Generator.csproj" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="Generator/LightStudio.NativeBindings.Generator.csproj" Targets="Build"
+             Properties="Configuration=$(Configuration)" RemoveProperties="RuntimeIdentifier;TargetFramework">
+      <Output TaskParameter="TargetOutputs" ItemName="_NativeBindingsGeneratorAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <_NativeBindingsParserFile Include="$(_NativeBindingsToolsDirectory)parser/*" Exclude="$(_NativeBindingsToolsDirectory)parser/*.pdb" />
+      <None Include="@(_NativeBindingsParserFile)" Pack="true" PackagePath="tools/parser/" />
+      <None Include="@(_NativeBindingsGeneratorAssembly)" Pack="true" PackagePath="tools/generator/" />
+    </ItemGroup>
+  </Target>
+</Project>

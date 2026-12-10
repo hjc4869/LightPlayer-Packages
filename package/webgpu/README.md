@@ -30,7 +30,7 @@ requiring DXC are unavailable.
 
 ## NativeBindings
 
-Use the NativeBindings toolkit separately to generate managed declarations:
+Use the [LightStudio.NativeBindings](../native-bindings/README.md) package separately to generate managed declarations:
 
 ```xml
 <ItemGroup>
@@ -45,7 +45,7 @@ Use the NativeBindings toolkit separately to generate managed declarations:
 </PropertyGroup>
 ```
 
-In a project with the toolkit imported:
+In a project that references LightStudio.NativeBindings:
 
 ```csharp
 using System.Reflection;
@@ -60,7 +60,7 @@ For `ios-arm64` and `iossimulator-arm64`, set `NativeBindingsStatic` to `true`
 instead of `false`; those profiles use `__Internal` rather than a shared library.
 Configure the provider in the project generating these declarations; the package
 does not change the provider for unrelated native bindings in the application.
-The toolkit supplies generated declarations, not WebGPU ownership wrappers.
+LightStudio.NativeBindings supplies generated declarations, not WebGPU ownership wrappers.
 
 The package follows the same schema-v1 native profile contract as
 `LightStudio.Ffmpeg`:
@@ -92,8 +92,8 @@ and changed headers or binaries.
 The Dawn API export is also hash-validated and uses the same generated version
 header as the native library. Its dispatch sources need only the exported
 headers and the C++20 standard library; the proc-table version check is retained.
-Symbol extraction and frontend ABI conformance remain toolkit responsibilities,
-as with the FFmpeg profile format; the manifest is marked `prototype`.
+Symbol extraction and frontend ABI conformance remain responsibilities of
+LightStudio.NativeBindings, as with the FFmpeg profile format; the manifest is marked `prototype`.
 
 ## Building And Releases
 

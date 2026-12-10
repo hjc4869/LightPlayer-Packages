@@ -283,7 +283,7 @@ def stage(args):
     headers = [package_file(path, f"{root}/include/{path.relative_to(include).as_posix()}")
                for path in sorted(include.rglob("*.h"))]
     native = package_file(library, f"runtimes/{args.rid}/native/{library.name}")
-    native.update({"id": "webgpu_dawn", "role": "static" if static else "shared", "architecture": architecture, "format": binary_format,
+    native.update({"id": "webgpu_dawn", "role": "implementation-archive" if static else "shared", "architecture": architecture, "format": binary_format,
                    "runtimeIdentity": runtime_identity, "dependencies": dependencies, "symbolIndex": "extract-from-asset"})
     libraries = [native]
     if args.rid.startswith("win-"):

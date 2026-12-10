@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    Every project that references the package resolves its native binding target after its own project file is
+    evaluated and before the SDK computes output paths, so outputs are separated per target.
+  -->
+  <PropertyGroup>
+    <NativeBindingsDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</NativeBindingsDirectory>
+    <_NativeBindingsSelectionTargets>$(MSBuildThisFileDirectory)LightStudio.NativeBindings.Selection.targets</_NativeBindingsSelectionTargets>
+    <_NativeBindingsChainedBeforeSdkTargets Condition="'$(BeforeMicrosoftNETSdkTargets)' != '$(_NativeBindingsSelectionTargets)'">$(BeforeMicrosoftNETSdkTargets)</_NativeBindingsChainedBeforeSdkTargets>
+    <BeforeMicrosoftNETSdkTargets>$(_NativeBindingsSelectionTargets)</BeforeMicrosoftNETSdkTargets>
+  </PropertyGroup>
+</Project>

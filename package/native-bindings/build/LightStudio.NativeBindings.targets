@@ -1,0 +1,187 @@
+<Project>
+  <!--
+    Propagates the binding target of each project to the projects it references, generates bindings for projects
+    with NativeBindingsEnabled, and adds direct-call registrations and link inputs to statically linked NativeAOT
+    executables.
+  -->
+  <PropertyGroup>
+    <_NativeBindingsParser>$(NativeBindingsDirectory)tools/parser/LightStudio.NativeBindings.Parser.dll</_NativeBindingsParser>
+    <_NativeBindingsGenerator>$(NativeBindingsDirectory)tools/generator/LightStudio.NativeBindings.Generator.dll</_NativeBindingsGenerator>
+
+    <!-- Browser heads import the .NET wasm workload's Emscripten toolchain; referenced binding owners receive it. -->
+    <_NativeBindingsExecutableExtension Condition="$([MSBuild]::IsOSPlatform('Windows'))">.exe</_NativeBindingsExecutableExtension>
+    <NativeBindingsClang Condition="'$(NativeBindingsClang)' == '' and '$(NativeBindingsRuntime)' == 'browser-wasm' and '$(EmscriptenUpstreamBinPath)' != ''">$(EmscriptenUpstreamBinPath)clang$(_NativeBindingsExecutableExtension)</NativeBindingsClang>
+    <NativeBindingsSymbolTool Condition="'$(NativeBindingsSymbolTool)' == '' and '$(NativeBindingsRuntime)' == 'browser-wasm' and '$(EmscriptenUpstreamBinPath)' != ''">$(EmscriptenUpstreamBinPath)llvm-nm$(_NativeBindingsExecutableExtension)</NativeBindingsSymbolTool>
+    <NativeBindingsSysroot Condition="'$(NativeBindingsSysroot)' == '' and '$(NativeBindingsRuntime)' == 'browser-wasm' and '$(EmscriptenCacheSdkCacheDir)' != ''">$([MSBuild]::NormalizeDirectory('$(EmscriptenCacheSdkCacheDir)', 'sysroot'))</NativeBindingsSysroot>
+
+    <!-- The target of a build: referenced projects receive it, while each project configures its own provider. -->
+    <_NativeBindingsSelectionProperties>NativeBindingsRuntime;NativeBindingsStatic;NativeBindingsEmitImports;NativeBindingsImportName;NativeBindingsWasmThreads;NativeBindingsDeploymentTarget;NativeBindingsAndroidApiLevel;NativeBindingsNdkDirectory;NativeBindingsClang;NativeBindingsLibClang;NativeBindingsSymbolTool;NativeBindingsSysroot</_NativeBindingsSelectionProperties>
+    <_NativeBindingsReferenceProperties>NativeBindingsRuntime=$(NativeBindingsRuntime);NativeBindingsStatic=$(NativeBindingsStatic);NativeBindingsEmitImports=$(NativeBindingsEmitImports)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsImportName)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsImportName=$(NativeBindingsImportName)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsWasmThreads)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsWasmThreads=$(NativeBindingsWasmThreads)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsDeploymentTarget)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsDeploymentTarget=$(NativeBindingsDeploymentTarget)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsAndroidApiLevel)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsAndroidApiLevel=$(NativeBindingsAndroidApiLevel)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsNdkDirectory)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsNdkDirectory=$(NativeBindingsNdkDirectory)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(AndroidSdkDirectory)' != ''">$(_NativeBindingsReferenceProperties);AndroidSdkDirectory=$(AndroidSdkDirectory)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsClang)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsClang=$(NativeBindingsClang)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsLibClang)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsLibClang=$(NativeBindingsLibClang)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsSymbolTool)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsSymbolTool=$(NativeBindingsSymbolTool)</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceProperties Condition="'$(NativeBindingsSysroot)' != ''">$(_NativeBindingsReferenceProperties);NativeBindingsSysroot=$(NativeBindingsSysroot)</_NativeBindingsReferenceProperties>
+    <!-- Android multi-RID inner builds skip compilation of references; bindings must compile for each ABI instead. -->
+    <_NativeBindingsReferenceProperties Condition="'$(SkipCompilerExecution)' == 'true' and $(NativeBindingsRuntime.StartsWith('android-'))">$(_NativeBindingsReferenceProperties);SkipCompilerExecution=false</_NativeBindingsReferenceProperties>
+    <_NativeBindingsReferenceGlobalPropertiesToRemove Condition="'$(SkipCompilerExecution)' == 'true' and $(NativeBindingsRuntime.StartsWith('android-'))">_ComputeFilesToPublishForRuntimeIdentifiers;_OuterIntermediateAssembly;_OuterIntermediateSatelliteAssembliesWithTargetPath;_OuterOutputPath;_OuterIntermediateOutputPath;_OuterCustomViewMapFile</_NativeBindingsReferenceGlobalPropertiesToRemove>
+
+    <!-- An Android application is a library loaded by its Java host, but it is the project that links the native image. -->
+    <_NativeBindingsExecutable Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe' or '$(AndroidApplication)' == 'true'">true</_NativeBindingsExecutable>
+    <_NativeBindingsDirectLink Condition="'$(NativeBindingsStatic)' == 'true' and '$(NativeBindingsRuntime)' != 'browser-wasm'">true</_NativeBindingsDirectLink>
+    <!-- Package providers link through their package's targets; the others are linked from their binding owners. -->
+    <_NativeBindingsNdkLink Condition="'$(NativeBindingsEnabled)' == 'true' and '$(_NativeBindingsDirectLink)' == 'true' and '$(NativeBindingsNdkLibraries)' != ''">true</_NativeBindingsNdkLink>
+    <_NativeBindingsSystemLink Condition="'$(NativeBindingsEnabled)' == 'true' and '$(_NativeBindingsDirectLink)' == 'true' and '$(NativeBindingsNdkLibraries)' == '' and '$(NativeBindingsPackageDirectory)' == '' and ('$(NativeBindingsPkgConfigModules)' != '' or '$(NativeBindingsLibraries)' != '')">true</_NativeBindingsSystemLink>
+    <_NativeBindingsHost>$(DOTNET_HOST_PATH)</_NativeBindingsHost>
+    <_NativeBindingsHost Condition="'$(_NativeBindingsHost)' == ''">dotnet</_NativeBindingsHost>
+  </PropertyGroup>
+
+  <!-- Projects without the .NET SDK (such as packaging projects) resolve no selection; their references select their own. -->
+  <ItemGroup Condition="'$(NativeBindingsRuntime)' != ''">
+    <_NativeBindingsToolReference Include="@(ProjectReference->WithMetadataValue('OutputItemType', 'Analyzer'))" />
+    <_NativeBindingsToolReference Include="@(ProjectReference->WithMetadataValue('ReferenceOutputAssembly', 'false'))" />
+    <_NativeBindingsReference Include="@(ProjectReference)" Exclude="@(_NativeBindingsToolReference)" />
+    <ProjectReference Update="@(_NativeBindingsReference)">
+      <AdditionalProperties>%(ProjectReference.AdditionalProperties);$(_NativeBindingsReferenceProperties)</AdditionalProperties>
+      <GlobalPropertiesToRemove>%(ProjectReference.GlobalPropertiesToRemove);$(_NativeBindingsReferenceGlobalPropertiesToRemove)</GlobalPropertiesToRemove>
+    </ProjectReference>
+    <ProjectReference Update="@(_NativeBindingsToolReference)">
+      <GlobalPropertiesToRemove>%(ProjectReference.GlobalPropertiesToRemove);$(_NativeBindingsSelectionProperties)</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemGroup>
+
+  <Target Name="ConfigureTransitiveNativeBindingReferences" AfterTargets="IncludeTransitiveProjectReferences"
+          Condition="'$(NativeBindingsRuntime)' != ''">
+    <ItemGroup>
+      <ProjectReference Update="@(_TransitiveProjectReferences)">
+        <AdditionalProperties>%(ProjectReference.AdditionalProperties);$(_NativeBindingsReferenceProperties)</AdditionalProperties>
+        <GlobalPropertiesToRemove>%(ProjectReference.GlobalPropertiesToRemove);$(_NativeBindingsReferenceGlobalPropertiesToRemove)</GlobalPropertiesToRemove>
+      </ProjectReference>
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup Condition="'$(NativeBindingsEnabled)' == 'true'">
+    <Analyzer Include="$(_NativeBindingsGenerator)" />
+    <CompilerVisibleProperty Include="NativeBindingsRuntime" />
+    <CompilerVisibleProperty Include="NativeBindingsEmitImports" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_NativeBindingsExecutable)' == 'true' and '$(_NativeBindingsDirectLink)' == 'true'">
+    <DirectPInvoke Include="$(NativeBindingsImportName)" Exclude="@(DirectPInvoke)" />
+    <!-- Android NDK libraries are shared objects of the platform; the native linker resolves direct calls against their stubs. -->
+    <NativeSystemLibrary Include="$(NativeBindingsNdkLibraries)" Condition="'$(NativeBindingsNdkLibraries)' != ''" />
+  </ItemGroup>
+
+  <Target Name="_PrepareNativeBindingsOptions">
+    <PropertyGroup>
+      <_NativeBindingsCompilerArguments>@(NativeBindingsCompilerArgument)</_NativeBindingsCompilerArguments>
+    </PropertyGroup>
+    <ItemGroup>
+      <_NativeBindingsOption Include="runtime=$([MSBuild]::Escape('$(NativeBindingsRuntime)'))" />
+      <_NativeBindingsOption Include="profile=$([MSBuild]::Escape('$(NativeBindingsProfile)'))" />
+      <_NativeBindingsOption Include="static=$(NativeBindingsStatic)" />
+      <_NativeBindingsOption Include="wasmThreads=$(NativeBindingsWasmThreads)" />
+      <_NativeBindingsOption Include="importName=$([MSBuild]::Escape('$(NativeBindingsImportName)'))" />
+      <_NativeBindingsOption Include="typeNamespace=$([MSBuild]::Escape('$(NativeBindingsTypeNamespace)'))" />
+      <_NativeBindingsOption Include="packageDirectory=$([MSBuild]::Escape('$(NativeBindingsPackageDirectory)'))" />
+      <_NativeBindingsOption Include="pkgConfig=$([MSBuild]::Escape('$(NativeBindingsPkgConfig)'))" />
+      <_NativeBindingsOption Include="pkgConfigModules=$([MSBuild]::Escape('$(NativeBindingsPkgConfigModules)'))" />
+      <_NativeBindingsOption Include="includeDirectories=$([MSBuild]::Escape('$(NativeBindingsIncludeDirectory)'))" />
+      <_NativeBindingsOption Include="libraryDirectories=$([MSBuild]::Escape('$(NativeBindingsLibraryDirectory)'))" />
+      <_NativeBindingsOption Include="libraries=$([MSBuild]::Escape('$(NativeBindingsLibraries)'))" />
+      <_NativeBindingsOption Include="ndkLibraries=$([MSBuild]::Escape('$(NativeBindingsNdkLibraries)'))" />
+      <_NativeBindingsOption Include="androidApiLevel=$([MSBuild]::Escape('$(NativeBindingsAndroidApiLevel)'))" />
+      <_NativeBindingsOption Include="compilerArguments=$([MSBuild]::Escape('$(_NativeBindingsCompilerArguments)'))" />
+      <_NativeBindingsOption Include="sysroot=$([MSBuild]::Escape('$(NativeBindingsSysroot)'))" />
+      <_NativeBindingsOption Include="clang=$([MSBuild]::Escape('$(NativeBindingsClang)'))" />
+      <_NativeBindingsOption Include="libClang=$([MSBuild]::Escape('$(NativeBindingsLibClang)'))" />
+      <_NativeBindingsOption Include="symbolTool=$([MSBuild]::Escape('$(NativeBindingsSymbolTool)'))" />
+      <_NativeBindingsOption Include="ndk=$([MSBuild]::Escape('$(NativeBindingsNdkDirectory)'))" />
+      <_NativeBindingsOption Include="androidSdk=$([MSBuild]::Escape('$(AndroidSdkDirectory)'))" />
+      <_NativeBindingsOption Include="deploymentTarget=$([MSBuild]::Escape('$(NativeBindingsDeploymentTarget)'))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="GenerateNativeBindingsManifest" BeforeTargets="CoreCompile" DependsOnTargets="_PrepareNativeBindingsOptions"
+          Condition="'$(NativeBindingsEnabled)' == 'true'">
+    <PropertyGroup>
+      <NativeBindingsManifest>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nativebindings', 'bindings.nativebindings.xml'))</NativeBindingsManifest>
+    </PropertyGroup>
+    <ItemGroup>
+      <_NativeBindingsOption Include="output=$([MSBuild]::Escape('$(NativeBindingsManifest)'))" />
+      <_NativeBindingsOption Include="sources=$([MSBuild]::Escape('$(NativeBindingsManifest).sources'))" />
+      <_NativeBindingsOption Include="defineConstants=$([MSBuild]::Escape('$(DefineConstants)'))" />
+    </ItemGroup>
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(NativeBindingsManifest)'))" />
+    <WriteLinesToFile File="$(NativeBindingsManifest).sources" Lines="@(Compile->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(NativeBindingsManifest).options" Lines="@(_NativeBindingsOption)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Condition="'$(DesignTimeBuild)' != 'true'"
+          Command="&quot;$(_NativeBindingsHost)&quot; &quot;$(_NativeBindingsParser)&quot; --options &quot;$(NativeBindingsManifest).options&quot;" />
+    <ItemGroup>
+      <AdditionalFiles Include="$(NativeBindingsManifest)" />
+      <FileWrites Include="$(NativeBindingsManifest);$(NativeBindingsManifest).sources;$(NativeBindingsManifest).options;$(NativeBindingsManifest).fingerprint" />
+      <FileWrites Include="$([System.IO.Path]::GetDirectoryName('$(NativeBindingsManifest)'))/*.c;$([System.IO.Path]::GetDirectoryName('$(NativeBindingsManifest)'))/*.diagnostics.txt" />
+    </ItemGroup>
+  </Target>
+
+  <!-- iOS links native archives into the application image, so __Internal imports also resolve without NativeAOT. -->
+  <Target Name="ValidateNativeBindingsLinkage" BeforeTargets="PrepareForBuild"
+          Condition="'$(_NativeBindingsExecutable)' == 'true' and '$(_NativeBindingsDirectLink)' == 'true' and '$(PublishAot)' != 'true' and !$(NativeBindingsRuntime.StartsWith('ios'))">
+    <Error Text="Statically linked native bindings for $(NativeBindingsRuntime) require NativeAOT (PublishAot=true). Use dynamic linking (NativeBindingsStatic=false) for other builds." />
+  </Target>
+
+  <!--
+    Returns the link inputs of a statically linked binding owner whose provider has no package targets: the link
+    options of a system provider, resolved by the executable, or the platform libraries of the Android NDK.
+  -->
+  <Target Name="GetNativeBindingsLinkInputs" DependsOnTargets="_PrepareNativeBindingsOptions" Returns="@(_NativeBindingsLinkRequest)"
+          Condition="'$(_NativeBindingsSystemLink)' == 'true' or '$(_NativeBindingsNdkLink)' == 'true'">
+    <PropertyGroup>
+      <_NativeBindingsLinkOptions>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nativebindings', 'link.options'))</_NativeBindingsLinkOptions>
+    </PropertyGroup>
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_NativeBindingsLinkOptions)'))" Condition="'$(_NativeBindingsSystemLink)' == 'true'" />
+    <WriteLinesToFile File="$(_NativeBindingsLinkOptions)" Lines="@(_NativeBindingsOption)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Condition="'$(_NativeBindingsSystemLink)' == 'true'" />
+    <ItemGroup>
+      <_NativeBindingsLinkRequest Include="$(_NativeBindingsLinkOptions)" Kind="Options" Condition="'$(_NativeBindingsSystemLink)' == 'true'" />
+      <_NativeBindingsLinkRequest Include="$(NativeBindingsNdkLibraries)" Kind="SystemLibrary" Condition="'$(_NativeBindingsNdkLink)' == 'true'" />
+      <FileWrites Include="$(_NativeBindingsLinkOptions)" Condition="'$(_NativeBindingsSystemLink)' == 'true'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Adds the link inputs of the executable's own bindings and of every binding owner it references. -->
+  <Target Name="ResolveNativeBindingsLinkInputs" BeforeTargets="SetupOSSpecificProps" DependsOnTargets="_SplitProjectReferencesByFileExistence;GetNativeBindingsLinkInputs"
+          Condition="'$(_NativeBindingsExecutable)' == 'true' and '$(_NativeBindingsDirectLink)' == 'true'">
+    <ItemGroup>
+      <_NativeBindingsLinkReference Include="@(_MSBuildProjectReferenceExistent)"
+                                    Condition="'%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' != 'false' and '%(_MSBuildProjectReferenceExistent.OutputItemType)' == ''" />
+    </ItemGroup>
+    <MSBuild Projects="@(_NativeBindingsLinkReference)" Targets="GetNativeBindingsLinkInputs" BuildInParallel="$(BuildInParallel)"
+             Properties="%(_NativeBindingsLinkReference.SetConfiguration);%(_NativeBindingsLinkReference.SetPlatform);%(_NativeBindingsLinkReference.SetTargetFramework)"
+             RemoveProperties="%(_NativeBindingsLinkReference.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
+             SkipNonexistentTargets="true" Condition="'@(_NativeBindingsLinkReference)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_NativeBindingsReferenceLinkRequest" />
+    </MSBuild>
+    <ItemGroup>
+      <_NativeBindingsLinkOptionsFile Include="@(_NativeBindingsLinkRequest->WithMetadataValue('Kind', 'Options'));@(_NativeBindingsReferenceLinkRequest->WithMetadataValue('Kind', 'Options'))" />
+      <_NativeBindingsLinkSystemLibrary Include="@(_NativeBindingsLinkRequest->WithMetadataValue('Kind', 'SystemLibrary'));@(_NativeBindingsReferenceLinkRequest->WithMetadataValue('Kind', 'SystemLibrary'))" />
+    </ItemGroup>
+    <Exec Condition="'@(_NativeBindingsLinkOptionsFile)' != ''"
+          Command="&quot;$(_NativeBindingsHost)&quot; &quot;$(_NativeBindingsParser)&quot; --link-inputs @(_NativeBindingsLinkOptionsFile->'--options &quot;%(Identity)&quot;', ' ')"
+          ConsoleToMSBuild="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" ItemName="_NativeBindingsLinkInput" />
+    </Exec>
+    <RemoveDuplicates Inputs="@(_NativeBindingsLinkSystemLibrary)">
+      <Output TaskParameter="Filtered" ItemName="_NativeBindingsUniqueSystemLibrary" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <NativeLibrary Include="@(_NativeBindingsLinkInput)" />
+      <NativeSystemLibrary Include="@(_NativeBindingsUniqueSystemLibrary)" Exclude="@(NativeSystemLibrary)" />
+    </ItemGroup>
+  </Target>
+</Project>
