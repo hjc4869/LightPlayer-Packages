@@ -14,6 +14,20 @@ internal enum TypeUse
     Pointee,
 }
 
+/// <summary>The register class of an argument in the C calling conventions of the supported targets.</summary>
+internal enum ArgumentClass
+{
+    Integer,
+    Float,
+    Record,
+}
+
+/// <summary>
+/// A variadic argument: its managed parameter type, and the native type it is passed as after the default argument
+/// promotions, reached through <see cref="Via"/> when set. Size and alignment are those of the native type.
+/// </summary>
+internal sealed record VariadicType(string Type, ArgumentClass Class, string Native, string? Via, long Size, long Alignment);
+
 /// <summary>Lowers C types of the selected target to blittable C# types and records the native type declarations they need.</summary>
 internal sealed class TypeModel(NativeTarget target, int longBits, Func<ClangCursor, bool> owns)
 {
@@ -97,6 +111,67 @@ internal sealed class TypeModel(NativeTarget target, int longBits, Func<ClangCur
             LibClang.clang_getCanonicalType(LibClang.clang_getPointeeType(unwrapped)).Kind is TypeKind.FunctionProto or TypeKind.FunctionNoProto)
             return "void*";
         return Lower(type, TypeUse.Parameter);
+    }
+
+    /// <summary>The register class a parameter of the given type is passed in, after <see cref="LowerParameter"/>.</summary>
+    public ArgumentClass Classify(ClangType type)
+    {
+        if (IsVaList(type))
+            return ArgumentClass.Integer;
+        return LibClang.clang_getCanonicalType(type).Kind switch
+        {
+            TypeKind.Float or TypeKind.Double or TypeKind.LongDouble => ArgumentClass.Float,
+            TypeKind.Record => ArgumentClass.Record,
+            _ => ArgumentClass.Integer,
+        };
+    }
+
+    /// <summary>
+    /// Lowers the type of a variadic argument and applies C's default argument promotions: <c>float</c> is passed as
+    /// <c>double</c>, and integers narrower than <c>int</c> (including enums) as <c>int</c>.
+    /// </summary>
+    public VariadicType Variadic(ClangType type)
+    {
+        if (IsVaList(type))
+            throw new NotSupportedException("va_list is not supported as a variadic argument");
+        var canonical = LibClang.clang_getCanonicalType(type);
+        switch (canonical.Kind)
+        {
+            case TypeKind.Record:
+                throw new NotSupportedException($"By-value record {LibClang.Spelling(type)} is not supported as a variadic argument");
+            case TypeKind.Pointer:
+            {
+                var pointer = LowerParameter(type);
+                return new VariadicType(pointer, ArgumentClass.Integer, pointer, null, LibClang.clang_Type_getSizeOf(canonical), LibClang.clang_Type_getAlignOf(canonical));
+            }
+            case TypeKind.Float:
+                return new VariadicType("float", ArgumentClass.Float, "double", null, 8, 8);
+            case TypeKind.Double or TypeKind.LongDouble:
+                return new VariadicType(Lower(type, TypeUse.Parameter), ArgumentClass.Float, "double", null, 8, LibClang.clang_Type_getAlignOf(canonical));
+            case TypeKind.Enum:
+            {
+                var managed = Lower(type, TypeUse.Parameter);
+                var underlyingType = LibClang.clang_getCanonicalType(LibClang.clang_getEnumDeclIntegerType(LibClang.clang_getTypeDeclaration(canonical)));
+                var size = LibClang.clang_Type_getSizeOf(underlyingType);
+                return size < 4
+                    ? new VariadicType(managed, ArgumentClass.Integer, "int", null, 4, 4)
+                    : new VariadicType(managed, ArgumentClass.Integer, Integer(underlyingType), null, size, LibClang.clang_Type_getAlignOf(underlyingType));
+            }
+            case TypeKind.Bool or TypeKind.CharU or TypeKind.UChar or TypeKind.CharS or TypeKind.SChar or TypeKind.Short or TypeKind.UShort or
+                TypeKind.Int or TypeKind.UInt or TypeKind.Long or TypeKind.ULong or TypeKind.LongLong or TypeKind.ULongLong or
+                TypeKind.WChar or TypeKind.Char16 or TypeKind.Char32:
+            {
+                var managed = Lower(type, TypeUse.Parameter);
+                var size = LibClang.clang_Type_getSizeOf(canonical);
+                // Plain char lowers to byte; where it is signed, the promotion sign-extends it.
+                return size < 4
+                    ? new VariadicType(managed, ArgumentClass.Integer, "int", canonical.Kind == TypeKind.CharS ? "sbyte" : null, 4, 4)
+                    : new VariadicType(managed, ArgumentClass.Integer, managed, null, size, LibClang.clang_Type_getAlignOf(canonical));
+            }
+            default:
+                Lower(type, TypeUse.Parameter);
+                throw new NotSupportedException($"{LibClang.Spelling(type)} is not supported as a variadic argument");
+        }
     }
 
     /// <summary>Returns the C# calling convention of a function type, or null when the convention is not the target's C convention.</summary>

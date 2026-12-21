@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis.CSharp;
@@ -10,6 +11,7 @@ namespace NativeBindings.Parser;
 internal sealed unsafe class HeaderParser : IDisposable
 {
     private const string MacroPrefix = "__nb_macro_";
+    private const string VariadicPrefix = "__nb_variadic_";
     private readonly NativeTarget target;
     private readonly ExportCatalog exports;
     private readonly string workDirectory;
@@ -19,6 +21,8 @@ internal sealed unsafe class HeaderParser : IDisposable
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly Dictionary<string, HashSet<string>> includeGraph = new(PathComparer);
     private readonly Dictionary<string, string> resolvedHeaders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> functionFiles = new(StringComparer.Ordinal);
+    private IReadOnlyList<VariadicRequest> variadics = [];
     private TypeModel types = null!;
 
     public HeaderParser(NativeTarget target, ExportCatalog exports, string workDirectory)
@@ -34,8 +38,9 @@ internal sealed unsafe class HeaderParser : IDisposable
     public int PointerBits { get; private set; }
     public int LongBits { get; private set; }
 
-    public XElement Parse(IReadOnlyList<HeaderRequest> requests)
+    public XElement Parse(IReadOnlyList<HeaderRequest> requests, IReadOnlyList<VariadicRequest> variadicRequests)
     {
+        variadics = variadicRequests;
         // Prerequisites precede the headers that depend on them, in the probe as in each request's own unit.
         var headers = new List<string>();
         foreach (var request in requests)
@@ -108,6 +113,14 @@ internal sealed unsafe class HeaderParser : IDisposable
                             LibClang.clang_Cursor_isMacroFunctionLike(cursor) != 0, tokens.Length > 1, tokens is [_, var only] && only == tokens[0]));
                         break;
                     }
+                    case CursorKind.FunctionDecl:
+                    {
+                        var name = LibClang.Spelling(cursor);
+                        if (!functionFiles.TryGetValue(name, out var files))
+                            functionFiles[name] = files = new HashSet<string>(PathComparer);
+                        files.Add(DeclarationFile(cursor));
+                        break;
+                    }
                     case CursorKind.VarDecl when LibClang.Spelling(cursor) is "__nb_probe_pointer" or "__nb_probe_long":
                     {
                         var size = (int)EvaluateInteger(cursor);
@@ -161,7 +174,12 @@ internal sealed unsafe class HeaderParser : IDisposable
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         }
 
-        // Each candidate macro occupies three lines after the includes.
+        // Each candidate macro occupies three lines after the includes, followed by one prototype line for each variadic
+        // call shape of a function this request declares, whose parameters are the declared argument types. A leading
+        // named parameter makes a lone identifier read as a type name rather than an old-style parameter list, and the
+        // pragmas reject an unknown type name taken as an implicit int parameter or an undeclared struct tag.
+        var calls = request.Macros is not null ? [] : variadics.Select((variadic, index) => (Request: variadic, Index: index))
+            .Where(call => functionFiles.TryGetValue(call.Request.Function, out var files) && files.Overlaps(reachable)).ToArray();
         var source = new StringBuilder();
         foreach (var header in request.Prerequisites.Append(request.Header))
             source.Append("#include <").Append(header).Append(">\n");
@@ -169,15 +187,36 @@ internal sealed unsafe class HeaderParser : IDisposable
         foreach (var macro in candidates)
             source.Append("#ifdef ").Append(macro).Append('\n').Append("static __auto_type ").Append(MacroPrefix).Append(macro)
                 .Append(" = ").Append(macro).Append(";\n#endif\n");
+        var firstVariadicLine = firstMacroLine + 3 * (uint)candidates.Length;
+        if (calls.Length != 0)
+        {
+            source.Append("#pragma clang diagnostic error \"-Wimplicit-int\"\n#pragma clang diagnostic error \"-Wvisibility\"\n");
+            firstVariadicLine += 2;
+        }
+        foreach (var call in calls)
+            source.Append("static void ").Append(VariadicPrefix).Append(call.Index).Append("(int ").Append(VariadicPrefix)
+                .Append(call.Request.Arguments.Count == 0 ? "" : ", " + call.Request.ArgumentKey).Append(");\n");
         var mainFile = Path.Combine(workDirectory, string.Concat(request.Key.Select(character => char.IsAsciiLetterOrDigit(character) ? character : '_')) + ".c");
         var unit = ParseUnit(mainFile, source.ToString(), LibClang.ParseSkipFunctionBodies, out var diagnostics);
         try
         {
             ThrowOnErrors(diagnostics, request.Header, diagnostic => !IsSameFile(diagnostic.File, mainFile) || diagnostic.Line < firstMacroLine);
-            var macroErrors = diagnostics.Where(diagnostic => diagnostic.Severity >= 3 && IsSameFile(diagnostic.File, mainFile) && diagnostic.Line >= firstMacroLine)
+            var macroErrors = diagnostics.Where(diagnostic => diagnostic.Severity >= 3 && IsSameFile(diagnostic.File, mainFile) &&
+                    diagnostic.Line >= firstMacroLine && diagnostic.Line < firstVariadicLine)
                 .GroupBy(diagnostic => (int)(diagnostic.Line - firstMacroLine) / 3)
                 .ToDictionary(group => group.Key, group => group.First().Summary);
+            var variadicErrors = diagnostics.Where(diagnostic => diagnostic.Severity >= 3 && IsSameFile(diagnostic.File, mainFile) && diagnostic.Line >= firstVariadicLine)
+                .GroupBy(diagnostic => (int)(diagnostic.Line - firstVariadicLine))
+                .ToDictionary(group => group.Key, group => group.First().Summary);
             var children = LibClang.Children(LibClang.clang_getTranslationUnitCursor(unit));
+            var prototypes = children.Where(cursor => cursor.Kind == CursorKind.FunctionDecl && IsSameFile(DeclarationFile(cursor), mainFile))
+                .Select(cursor => (Cursor: cursor, Name: LibClang.Spelling(cursor)))
+                .Where(prototype => prototype.Name.StartsWith(VariadicPrefix, StringComparison.Ordinal))
+                .ToDictionary(prototype => int.Parse(prototype.Name[VariadicPrefix.Length..], CultureInfo.InvariantCulture), prototype => prototype.Cursor);
+            var declaredCalls = calls.Select((call, line) => new DeclaredCall(call.Request,
+                    !variadicErrors.ContainsKey(line) && prototypes.TryGetValue(call.Index, out var prototype) ? prototype : null,
+                    variadicErrors.TryGetValue(line, out var error) ? "invalid argument types: " + error : null))
+                .ToLookup(call => call.Request.Function, StringComparer.Ordinal);
             var functions = new HashSet<string>(StringComparer.Ordinal);
             var constants = new HashSet<string>(StringComparer.Ordinal);
             if (request.Macros is null)
@@ -191,7 +230,7 @@ internal sealed unsafe class HeaderParser : IDisposable
                     switch (cursor.Kind)
                     {
                         case CursorKind.FunctionDecl when functions.Add(LibClang.Spelling(cursor)):
-                            AddFunction(node, cursor);
+                            AddFunction(node, cursor, declaredCalls[LibClang.Spelling(cursor)].ToArray());
                             break;
                         case CursorKind.EnumDecl when LibClang.clang_isCursorDefinition(cursor) != 0:
                             AddEnum(node, cursor, constants);
@@ -250,7 +289,7 @@ internal sealed unsafe class HeaderParser : IDisposable
         return node;
     }
 
-    private void AddFunction(XElement node, ClangCursor cursor)
+    private void AddFunction(XElement node, ClangCursor cursor, IReadOnlyList<DeclaredCall> calls)
     {
         var name = LibClang.Spelling(cursor);
         var type = LibClang.clang_getCursorType(cursor);
@@ -265,9 +304,10 @@ internal sealed unsafe class HeaderParser : IDisposable
             Exclude(node, name, "function", "function has no prototype");
             return;
         }
-        if (LibClang.clang_isFunctionTypeVariadic(type) != 0)
+        var variadic = LibClang.clang_isFunctionTypeVariadic(type) != 0;
+        if (variadic && calls.Count == 0)
         {
-            Exclude(node, name, "function", "variadic function");
+            Exclude(node, name, "function", "variadic function; declare the types of its variadic arguments with [Variadic]");
             return;
         }
         if (module is null)
@@ -279,11 +319,14 @@ internal sealed unsafe class HeaderParser : IDisposable
         {
             var convention = types.CallingConvention(type) ??
                 throw new NotSupportedException($"calling convention {LibClang.clang_getFunctionTypeCallingConv(type)}");
+            if (variadic && convention != "Cdecl")
+                throw new NotSupportedException($"variadic function with the {convention} calling convention");
             var result = LibClang.clang_getResultType(type);
             var function = new XElement("function", new XAttribute("name", name), new XAttribute("module", module),
                 new XAttribute("callingConvention", convention), new XAttribute("return", types.Lower(result, TypeUse.Return)),
                 new XAttribute("stringReturn", IsConstCharPointer(result)));
             var parameterNames = new HashSet<string>(StringComparer.Ordinal);
+            var fixedArguments = new List<FixedArgument>();
             var count = LibClang.clang_Cursor_getNumArguments(cursor);
             for (uint index = 0; index < count; index++)
             {
@@ -292,8 +335,17 @@ internal sealed unsafe class HeaderParser : IDisposable
                 var parameterName = LibClang.Spelling(parameter);
                 if (parameterName.Length == 0 || !parameterNames.Add(parameterName))
                     parameterNames.Add(parameterName = "argument" + index.ToString(CultureInfo.InvariantCulture));
+                var lowered = types.LowerParameter(parameterType);
+                fixedArguments.Add(new FixedArgument(parameterName, lowered, types.Classify(parameterType),
+                    LibClang.clang_Type_getSizeOf(LibClang.clang_getCanonicalType(parameterType))));
                 function.Add(new XElement("parameter", new XAttribute("name", parameterName),
-                    new XAttribute("type", types.LowerParameter(parameterType)), new XAttribute("string", IsConstCharPointer(parameterType))));
+                    new XAttribute("type", lowered), new XAttribute("string", IsConstCharPointer(parameterType))));
+            }
+            if (variadic)
+            {
+                function.Add(new XAttribute("variadic", true));
+                foreach (var call in calls)
+                    function.Add(AddCall(call, fixedArguments, parameterNames));
             }
             node.Add(function);
         }
@@ -301,6 +353,47 @@ internal sealed unsafe class HeaderParser : IDisposable
         {
             Exclude(node, name, "function", exception.Message);
         }
+    }
+
+    // The declared argument types are the parameters of a synthesized prototype. Calls whose imports take the same
+    // parameter types share the import, which the id names: on WebAssembly, every call of a function shares one, as the
+    // SDK's import table requires one signature per native function.
+    private XElement AddCall(DeclaredCall call, IReadOnlyList<FixedArgument> fixedArguments, HashSet<string> fixedNames)
+    {
+        var element = new XElement("call", new XAttribute("arguments", call.Request.ArgumentKey));
+        try
+        {
+            if (call.Error is not null || call.Prototype is not { } prototype)
+                throw new NotSupportedException(call.Error ?? "the argument types were not parsed");
+            if (LibClang.clang_Cursor_getNumArguments(prototype) != call.Request.Arguments.Count + 1)
+                throw new NotSupportedException("each variadic argument must declare exactly one C type");
+            var names = new HashSet<string>(fixedNames, StringComparer.Ordinal);
+            var values = new List<VariadicArgument>();
+            for (var index = 0; index < call.Request.Arguments.Count; index++)
+            {
+                var parameter = LibClang.clang_Cursor_getArgument(prototype, (uint)index + 1);
+                var parameterType = LibClang.clang_getCursorType(parameter);
+                var name = LibClang.Spelling(parameter);
+                if (name.Length == 0 || !names.Add(name))
+                {
+                    name = "vararg" + index.ToString(CultureInfo.InvariantCulture);
+                    while (!names.Add(name))
+                        name += "_";
+                }
+                values.Add(new VariadicArgument(name, types.Variadic(parameterType)));
+                element.Add(new XElement("argument", new XAttribute("name", name), new XAttribute("type", values[^1].Value.Type),
+                    new XAttribute("string", IsConstCharPointer(parameterType))));
+            }
+            var slots = VariadicLowering.Lower(target, fixedArguments, values);
+            var signature = string.Join(", ", slots.Select(slot => (string)slot.Attribute("type")!));
+            element.Add(new XAttribute("id", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature)))[..12]), slots);
+        }
+        catch (NotSupportedException exception)
+        {
+            element.RemoveNodes();
+            element.Add(new XAttribute("error", exception.Message));
+        }
+        return element;
     }
 
     private void AddEnum(XElement node, ClangCursor cursor, HashSet<string> constants)
@@ -535,6 +628,8 @@ internal sealed unsafe class HeaderParser : IDisposable
         node.Add(new XElement("excluded", new XAttribute("name", name), new XAttribute("kind", kind), new XAttribute("reason", reason)));
 
     private sealed record MacroDefinition(string Name, string File, bool FunctionLike, bool HasBody, bool SelfReference);
+
+    private sealed record DeclaredCall(VariadicRequest Request, ClangCursor? Prototype, string? Error);
 
     private sealed record Diagnostic(int Severity, string File, uint Line, string Message, string Summary);
 }

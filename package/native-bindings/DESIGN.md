@@ -14,7 +14,7 @@ The parser derives compiler search paths rather than appending installation-spec
 
 The extractor supports literal include arguments, exported C functions, integer, floating-point, and string macros, typed enums, native records/unions with bitfields and flexible array members, fixed arrays, and callbacks. Records retain native size, alignment, and offsets. Scalar-only records use sequential layout only after validating every offset and the final size; other records use explicit layout. Callback parameters lower to `void*` for wasm interpreter compatibility, while callback fields retain typed function pointers. Callers supply an explicitly typed function pointer when taking a managed method's address.
 
-Inline-only functions, variadic exports, unsupported primitives, by-value records without sequential layout, and unresolved exports are named exclusions in the manifest. Complex by-value aggregates still require backend-specific conformance checks. Declarations, layouts, and macro values come from the same libclang translation units. PE forwarders require additional provider resolution and fail explicitly. Successful generation is not full SDK acceptance.
+Variadic exports are callable for the argument lists a project declares; each declared call is lowered to a fixed-signature import for the target's variadic calling convention. Inline-only functions, variadic exports without declarations, unsupported primitives, by-value records without sequential layout, and unresolved exports are named exclusions in the manifest. Complex by-value aggregates still require backend-specific conformance checks. Declarations, layouts, and macro values come from the same libclang translation units. PE forwarders require additional provider resolution and fail explicitly. Successful generation is not full SDK acceptance.
 
 ## Core decisions
 
@@ -59,6 +59,17 @@ Static builds use the project-wide `NativeBindingsImportName` token for every ot
 
 `Prerequisites` names headers included before the requested one in its translation unit, for extension headers that only compile after their core header; the prerequisites' own declarations are generated only by their own includes.
 
+`[Variadic]` declares the variadic argument types of one call of a variadic function that the type's includes declare:
+
+```csharp
+[Include("example/log.h", Access = BindingFlags.Public)]
+[Variadic("example_log", "const char *text")]
+[Variadic("example_log", "int64_t value", Name = "example_log_value")]
+public static partial class Log;
+```
+
+Argument types are C parameter declarations, optionally named, parsed by the target compiler in the header's translation unit as the parameters of a synthesized prototype, so their widths, typedefs, and records are those of the selected ABI rather than of a C# spelling. The generated method's parameters keep the declared types, the call applies C's default argument promotions to them, and the method overloads the function's other declared calls unless `Name` is set. A declaration that matches no variadic function of the type's includes, uses an unsupported type, or cannot be lowered for the target is a diagnostic at the attribute.
+
 Repeated includes are merged by declaration identity within each destination. Conflicting native definitions, access settings, library decisions, or user-declared members are diagnostics. C# keywords are escaped without changing the native entry point. Generated hint names derive from the annotated type names, not source order or absolute paths.
 
 ### Selection semantics
@@ -67,7 +78,7 @@ Each root header is parsed in its own translation unit using the same selected b
 
 Externally visible functions with matching providers are emitted. Internal-linkage and inline-only functions are classified separately. Exported symbols with no header declaration cannot be safely typed and are reported, not guessed. Exported data symbols require an explicit data-binding facility or a diagnostic, never a function import.
 
-Value macros include object-like expressions with a compile-time value. Include guards, annotations, token fragments, and function-like macros receive distinct classifications. An opt-in fixed-signature C wrapper can expose a selected function-like macro or variadic call; arbitrary preprocessor programs are not translated into managed code.
+Value macros include object-like expressions with a compile-time value. Include guards, annotations, token fragments, and function-like macros receive distinct classifications. Declared variadic calls are imported directly. An opt-in fixed-signature C wrapper can expose a selected function-like macro or a variadic call the managed lowering cannot express; arbitrary preprocessor programs are not translated into managed code.
 
 ## Package structure
 
@@ -243,7 +254,18 @@ Emit exact entry-point names, target calling conventions, blittable parameter/re
 
 Callbacks use typed `delegate* unmanaged[...]` signatures when supported. Managed callback implementations use AOT-compatible unmanaged entry points, explicit state handles, and documented lifetime requirements. Exceptions cannot unwind through native frames. Caller-owned buffers and callback state must remain alive until native callbacks are finished, including cancellation and close races.
 
-Variadic calls and `va_list` require platform-specific handling and are not represented by a guessed signature. Header-only functions need an explicit C wrapper to become callable exports. Hand-written ownership/error adapters stay above the raw layer; raw generation does not schedule calls or make blocking APIs asynchronous.
+Variadic calls are not represented by a guessed signature, and .NET has no portable variadic P/Invoke. Each declared call is instead lowered by the parser to a private fixed-signature import whose parameters place every argument where the target's variadic calling convention does; the generated method converts its parameters to the import's slots, and the generator renders slots without ABI knowledge:
+
+| Convention | Lowering |
+| --- | --- |
+| AAPCS64 (Linux, Android) | Variadic arguments are passed as named ones. |
+| x86-64 System V (Linux, Android) | Integer and pointer arguments as named ones. The caller must also set `%al` to an upper bound of the vector registers used, which a .NET call does not; GCC and Clang prologues test it only to decide whether to spill the vector registers, so floating-point variadic arguments are rejected. |
+| Apple ARM64 | Every variadic argument occupies an 8-byte stack slot. Dummy integer and floating-point arguments exhaust the registers of each class that the variadic arguments use, which are then widened to 8 bytes. |
+| Windows x64 | The callee reads floating-point variadic arguments from the home slots of the integer registers, so they are passed as bit patterns. |
+| Windows ARM64 | Variadic functions use no floating-point registers, for named arguments too, so every floating-point argument is passed as a bit pattern. |
+| Emscripten wasm32 | The variadic arguments are stored at their natural alignment in an 8-byte-aligned buffer, whose address is an extra last parameter. Every call of a function has the same import signature, as the SDK's import table requires one signature per native symbol. |
+
+By-value records are not variadic arguments, and are rejected as fixed parameters where named records of variadic functions are assigned differently (Apple and Windows ARM64). `va_list` parameters of non-variadic functions are lowered as pointers where the target passes them by reference. Header-only functions need an explicit C wrapper to become callable exports. Hand-written ownership/error adapters stay above the raw layer; raw generation does not schedule calls or make blocking APIs asynchronous.
 
 ## Macro evaluation
 
@@ -348,7 +370,7 @@ Target coverage includes every shipped runtime, with each WebAssembly threading 
 - **Link plans.** Structured link requirements in package manifests, cyclic archive groups, and retention rules. System providers currently link the archives and flags that `pkg-config --static --libs` reports.
 - **Caching.** Content-addressed extraction caching and package-provided models or symbol indexes. The current fingerprint covers options, requests, the parser, relevant environment variables, and the size and timestamp of libclang and of every header, library, and package file used.
 - **Conformance.** Native witnesses for constants, layouts, and calls per target backend, as described by the release gates.
-- **Wrappers.** Opt-in fixed-signature C wrappers for function-like macros and variadic calls.
+- **Wrappers.** Opt-in fixed-signature C wrappers for function-like macros and for variadic calls the managed lowering rejects, such as floating-point variadic arguments on x86-64 System V.
 
 ## Decisions requiring implementation evidence
 

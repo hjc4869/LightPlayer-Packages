@@ -48,12 +48,14 @@ static async Task GenerateAsync(Options options)
     var workDirectory = Path.GetDirectoryName(output)!;
     Directory.CreateDirectory(workDirectory);
     var sources = await File.ReadAllLinesAsync(options.Get("sources"));
-    var requests = await RequestCollector.CollectAsync(sources.Where(line => line.Length != 0), options.List("defineConstants"));
+    var collected = await RequestCollector.CollectAsync(sources.Where(line => line.Length != 0), options.List("defineConstants"));
+    var requests = collected.Headers;
 
     var seed = new StringBuilder()
         .Append(typeof(HeaderRequest).Assembly.ManifestModule.ModuleVersionId).Append('\n')
         .Append(options.Describe())
-        .AppendJoin('\n', requests.Select(request => request.Key + "<" + string.Join(' ', request.Prerequisites))).Append('\n');
+        .AppendJoin('\n', requests.Select(request => request.Key + "<" + string.Join(' ', request.Prerequisites))).Append('\n')
+        .AppendJoin('\n', collected.Variadics.Select(variadic => "variadic " + variadic.Key)).Append('\n');
     foreach (var variable in new[] { "PKG_CONFIG", "PKG_CONFIG_PATH", "PKG_CONFIG_LIBDIR", "PKG_CONFIG_SYSROOT_DIR",
         "ANDROID_HOME", "ANDROID_SDK_ROOT", "ANDROID_NDK_ROOT", "ANDROID_NDK_HOME" })
         seed.Append(variable).Append('=').Append(Environment.GetEnvironmentVariable(variable)).Append('\n');
@@ -76,7 +78,7 @@ static async Task GenerateAsync(Options options)
         if (Path.IsPathFullyQualified(LibClang.LoadedPath))
             target.DependencyFiles.Add(new FileInfo(LibClang.LoadedPath).ResolveLinkTarget(true)?.FullName ?? LibClang.LoadedPath);
         using var parser = new HeaderParser(target, exports, workDirectory);
-        document = parser.Parse(requests);
+        document = parser.Parse(requests, collected.Variadics);
         document.Add(new XAttribute("triple", parser.Triple), new XAttribute("pointerBits", parser.PointerBits),
             new XAttribute("provider", target.Provider), new XAttribute("linkage", target.Backend.ToString().ToLowerInvariant()));
         dependencies = target.DependencyFiles;
@@ -85,7 +87,7 @@ static async Task GenerateAsync(Options options)
             $"{document.Descendants("constant").Count()} constants, {document.Element("types")!.Elements().Count()} types, " +
             $"{document.Descendants("excluded").Count()} exclusions.");
     }
-    document = new XElement("bindings", new XAttribute("schema", 2), new XAttribute("runtime", options.Get("runtime")),
+    document = new XElement("bindings", new XAttribute("schema", 3), new XAttribute("runtime", options.Get("runtime")),
         new XAttribute("typeNamespace", options.Get("typeNamespace", "LightStudio.NativeBindings.Types")), document.Attributes(), document.Elements());
     var text = document.ToString();
     if (!File.Exists(output) || await File.ReadAllTextAsync(output) != text)

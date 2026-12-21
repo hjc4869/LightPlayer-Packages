@@ -51,7 +51,7 @@ public static unsafe partial class Zlib;
 internal static partial class Errors;
 ```
 
-`IncludeAttribute` is generated into each enabled project. Its arguments must be literals.
+`IncludeAttribute` and `VariadicAttribute` are generated into each enabled project. Their arguments must be literals.
 
 | Argument | Behavior |
 | --- | --- |
@@ -64,19 +64,54 @@ internal static partial class Errors;
 
 The annotated type and all containing types must be non-generic partial classes or structs. Several `[Include]` attributes can target the same type; identical declarations from different headers merge, while conflicting ones are errors.
 
+### Variadic functions
+
+A variadic function is generated for the argument lists that `[Variadic]` attributes declare on a type including its header:
+
+```csharp
+[Include("opus/opus.h", Access = BindingFlags.Public)]
+[Variadic("opus_encoder_ctl")]                      // opus_encoder_ctl(st, OPUS_RESET_STATE)
+[Variadic("opus_encoder_ctl", "opus_int32 value")]  // opus_encoder_ctl(st, OPUS_SET_*(value))
+[Variadic("opus_encoder_ctl", "opus_int32 *value")] // opus_encoder_ctl(st, OPUS_GET_*(&value))
+public static unsafe partial class Opus;
+```
+
+Each declaration generates a method with the function's fixed parameters followed by the declared ones, such as `opus_encoder_ctl(OpusEncoder* st, int request, int value)`.
+
+| Argument | Behavior |
+| --- | --- |
+| `Function` | The variadic C function, declared by a header that an `[Include]` of the same type requests. |
+| `Arguments` | The C types of the variadic arguments in call order, each optionally followed by a parameter name. The target compiler parses them after the header, so typedefs, enums, and record pointers resolve as in a call from C. |
+| `Name` | Name of the generated method. It defaults to the function's name, so the declarations of a function are overloads. |
+
+- Arguments follow C's default argument promotions: `float` is passed as `double`, and integers narrower than `int` (including `char`, `_Bool`, and enums with a narrower underlying type) as `int`. Parameters keep the declared type.
+- Supported argument types are integers, enums, `float`, `double`, `long double` where it has 64 bits, and pointers. `const char *` arguments take `string?`, like other string parameters. By-value records, `va_list`, and other types are errors.
+- The method is generated in every class that receives the function from the type's includes, with their `Access` and `ImportName`. It calls a private import whose parameters reproduce the target's variadic calling convention; calls whose imports take the same parameters share one.
+
+| Target | Variadic arguments |
+| --- | --- |
+| Linux and Android ARM64 | Passed like named arguments. |
+| Linux and Android x64 | Integers and pointers are passed like named arguments. Floating-point arguments are errors: the caller must set `%al` to the number of vector registers used, which .NET calls do not. |
+| macOS and iOS ARM64 | Dummy arguments fill the remaining argument registers, so each variadic argument follows on the stack in an 8-byte slot. By-value record parameters are errors. |
+| Windows x64 | Floating-point arguments are passed as their bit patterns, which the callee reads from the home slots of the integer registers. |
+| Windows ARM64 | Every floating-point argument, fixed or variadic, is passed as its bit pattern in the integer registers and stack slots, as variadic functions use no floating-point registers. By-value record parameters are errors. |
+| Browser | Stored in a buffer at their natural alignment, whose address is the import's last parameter. |
+
+A declaration whose function is not a variadic function of the type's headers, whose types do not parse or are unsupported, or whose method conflicts with another member is an `NB2001` error at the attribute. Variadic functions without declarations are excluded.
+
 ### Restore
 
 NuGet restore evaluates each project before the package's build files are available to it, and without the selection that referencing projects pass. Conditions on `PackageReference` and `ProjectReference` items must therefore use properties that restore sees, such as `RuntimeIdentifier`, `TargetFramework`, or the build host's operating system, never `NativeBindingsRuntime` or other properties that the package or a policy computes. A binding owner that uses a native package for some selections references it whenever restore cannot exclude them, or reads the package from `$(NuGetPackageRoot)` when another project of the build restores it.
 
 ## What is generated
 
-- **Functions** declared in headers that belong to the selected libraries, with external linkage and a providing library. Each becomes a `DllImport` with the native entry point and calling convention; a function exported by several selected libraries is an error. Functions with `const char*` parameters or results also get a wrapper that converts .NET strings to and from UTF-8; the raw import is then named `__native_<name>`.
+- **Functions** declared in headers that belong to the selected libraries, with external linkage and a providing library. Each becomes a `DllImport` with the native entry point and calling convention; a function exported by several selected libraries is an error. Functions with `const char*` parameters or results also get a wrapper that converts .NET strings to and from UTF-8; the raw import is then named `__native_<name>`. Variadic functions get a method for each [declared argument list](#variadic-functions).
 - **Constants** from enum members and from object-like macros that evaluate to an integer, floating-point, or string constant in the target compiler. The enumerators of an enum without a name or typedef are `int` when every value fits, as in C; the constants of a named enum use its underlying type.
 - **Types** in the namespace `NativeBindingsTypeNamespace`: named enums with their underlying type, structs and unions with the native size, alignment, and field offsets (sequential layout only for scalar-only structs whose managed layout reproduces them, explicit layout otherwise), fixed arrays (`NativeArray_<element>_<length>` with checked indexers), bitfield accessor properties, flexible array member pointers, and empty opaque structs for records that are incomplete or belong to other libraries. A project that references an assembly already containing a type with the same name reuses it, so types from one binding owner flow through its consumers.
 
 Scalar types follow the target ABI: `size_t` and `uintptr_t` lower to `nuint`, `ptrdiff_t`, `intptr_t`, and `ssize_t` to `nint`, C `long` to the target's width, `char` and `_Bool` to `byte`, and function pointer fields to typed `delegate* unmanaged` pointers. Function pointer parameters lower to `void*`.
 
-Unsupported declarations are not guessed. The manifest records each one as an `<excluded>` entry with its kind and reason. Excluded are: variadic functions, header-only inline functions, functions without prototypes or without a providing library, exported variables, function-like macros, macros that are not constant expressions, records passed by value without sequential layout, `va_list` passed by value, `long double` wider than 64 bits, and other types without a verified C# representation.
+Unsupported declarations are not guessed. The manifest records each one as an `<excluded>` entry with its kind and reason. Excluded are: variadic functions without `[Variadic]` declarations, header-only inline functions, functions without prototypes or without a providing library, exported variables, function-like macros, macros that are not constant expressions, records passed by value without sequential layout, `va_list` passed by value, `long double` wider than 64 bits, and other types without a verified C# representation.
 
 ### Header ownership
 
@@ -227,7 +262,7 @@ The parser writes to `$(IntermediateOutputPath)nativebindings/`:
 - `bindings.nativebindings.xml.fingerprint`: the inputs of the last generation. The parser skips work when options, requests, the parser itself, relevant environment variables, libclang, and every header, library, and package file it used are unchanged.
 - `*.c` and `*.c.diagnostics.txt`: the translation unit of each request and the complete libclang diagnostics.
 
-Design-time builds do not run the parser; they use the existing manifest. Parser errors are reported as `NB1001` with details from the failing tool or exception. Generator errors (invalid attribute usage, manifests from another runtime, unavailable requested macros, conflicting declarations) are reported as `NB2001` at the annotated type.
+Design-time builds do not run the parser; they use the existing manifest. Parser errors are reported as `NB1001` with details from the failing tool or exception. Generator errors (invalid attribute usage, manifests from another runtime, unavailable requested macros, conflicting declarations) are reported as `NB2001` at the annotated type, and those of `[Variadic]` declarations at the attribute.
 
 ## Build and publish
 

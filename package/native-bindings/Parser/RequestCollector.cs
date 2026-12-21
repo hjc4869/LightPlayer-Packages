@@ -13,19 +13,43 @@ internal sealed record HeaderRequest(string Header, IReadOnlyList<string> Prereq
     public string Key => Macros is null ? Header : Header + "?" + string.Join(' ', Macros);
 }
 
+/// <summary>
+/// A call shape of a variadic function declared by a <c>[Variadic]</c> attribute: the C types of its variadic arguments,
+/// optionally with parameter names, as written.
+/// </summary>
+internal sealed record VariadicRequest(string Function, IReadOnlyList<string> Arguments)
+{
+    /// <summary>The argument list as the manifest and the generator identify the call.</summary>
+    public string ArgumentKey => string.Join(", ", Arguments);
+
+    public string Key => Function + "(" + ArgumentKey + ")";
+}
+
+/// <summary>The headers and variadic call shapes requested by the project's sources.</summary>
+internal sealed record BindingRequests(IReadOnlyList<HeaderRequest> Headers, IReadOnlyList<VariadicRequest> Variadics);
+
 internal static class RequestCollector
 {
-    public static async Task<IReadOnlyList<HeaderRequest>> CollectAsync(IEnumerable<string> sources, IEnumerable<string> symbols)
+    public static async Task<BindingRequests> CollectAsync(IEnumerable<string> sources, IEnumerable<string> symbols)
     {
         var options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview).WithPreprocessorSymbols(symbols);
         var requests = new SortedDictionary<string, HeaderRequest>(StringComparer.Ordinal);
+        var variadics = new SortedDictionary<string, VariadicRequest>(StringComparer.Ordinal);
         foreach (var source in sources)
         {
             var syntax = CSharpSyntaxTree.ParseText(await File.ReadAllTextAsync(source), options, source);
             foreach (var attribute in (await syntax.GetRootAsync()).DescendantNodes().OfType<AttributeSyntax>())
             {
-                if (attribute.Name.ToString().Split('.').Last() is not ("Include" or "IncludeAttribute") ||
-                    attribute.Parent?.Parent is not TypeDeclarationSyntax)
+                if (attribute.Parent?.Parent is not TypeDeclarationSyntax)
+                    continue;
+                var attributeName = attribute.Name.ToString().Split('.').Last();
+                if (attributeName is "Variadic" or "VariadicAttribute")
+                {
+                    var variadic = Variadic(attribute);
+                    variadics.TryAdd(variadic.Key, variadic);
+                    continue;
+                }
+                if (attributeName is not ("Include" or "IncludeAttribute"))
                     continue;
                 var arguments = attribute.ArgumentList?.Arguments ?? default;
                 var header = arguments.FirstOrDefault() is { NameEquals: null, NameColon: null } first ? Literal(first.Expression) : null;
@@ -62,7 +86,45 @@ internal static class RequestCollector
                 requests.Add(request.Key, request);
             }
         }
-        return requests.Values.ToArray();
+        return new BindingRequests(requests.Values.ToArray(), variadics.Values.ToArray());
+    }
+
+    // [Variadic("function", "type", ...)]: the types become the parameter list of a C prototype, so each must be one
+    // complete parameter declaration that cannot end the prototype or start another declaration.
+    private static VariadicRequest Variadic(AttributeSyntax attribute)
+    {
+        var positional = (attribute.ArgumentList?.Arguments ?? default).Where(argument => argument.NameEquals is null).ToArray();
+        if (positional.Any(argument => argument.NameColon is not null))
+            throw new NotSupportedException($"{Location(attribute)}: Variadic requires positional arguments.");
+        var function = positional.FirstOrDefault() is { } first ? Literal(first.Expression) : null;
+        if (function is null || !IsCIdentifier(function))
+            throw new NotSupportedException($"{Location(attribute)}: Variadic requires the literal C identifier of a function.");
+        var expressions = positional.Length == 2 && Elements(positional[1].Expression) is { } elements
+            ? elements
+            : positional.Skip(1).Select(argument => (ExpressionSyntax?)argument.Expression);
+        var types = expressions.Select(Literal).ToArray();
+        if (types.Any(type => type is null))
+            throw new NotSupportedException($"{Location(attribute)}: Variadic argument types of {function} must be string literals.");
+        foreach (var type in types)
+            if (!IsParameterDeclaration(type!))
+                throw new ArgumentException($"{Location(attribute)}: Invalid variadic argument type '{type}' of {function}. " +
+                    "Write one C parameter declaration, such as \"int\" or \"const char *name\".");
+        return new VariadicRequest(function, types.Select(type => type!).ToArray());
+    }
+
+    private static bool IsParameterDeclaration(string type)
+    {
+        if (type.Trim().Length == 0 || type.Contains("...", StringComparison.Ordinal) ||
+            type.Any(character => character is ';' or '{' or '}' or '#' or '"' or '\'' or '\\' || char.IsControl(character)))
+            return false;
+        var depth = 0;
+        foreach (var character in type)
+        {
+            depth += character is '(' or '[' ? 1 : character is ')' or ']' ? -1 : 0;
+            if (depth < 0 || character == ',' && depth == 0)
+                return false;
+        }
+        return depth == 0;
     }
 
     private static void ValidatePath(string header, AttributeSyntax attribute)
