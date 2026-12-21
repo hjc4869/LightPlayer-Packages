@@ -28,3 +28,9 @@
 [submodule "jxrlib"]
 	path = jxrlib
 	url = https://github.com/4creators/jxrlib.git
+[submodule "sdl"]
+	path = sdl
+	url = https://github.com/libsdl-org/SDL.git
+[submodule "zstd"]
+	path = zstd
+	url = https://github.com/facebook/zstd.git

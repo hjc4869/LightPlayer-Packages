@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <LightStudioZstdPackageRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</LightStudioZstdPackageRoot>
+    <LightStudioZstdNativeBindingsManifest>$(LightStudioZstdPackageRoot)native-bindings/manifest.json</LightStudioZstdNativeBindingsManifest>
+  </PropertyGroup>
+</Project>

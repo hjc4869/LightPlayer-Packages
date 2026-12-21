@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <PackageId>LightStudio.SDL3</PackageId>
+    <Version>3.4.22</Version>
+    <Authors>LightStudio</Authors>
+    <Description>SDL 3.4.22 native libraries for .NET: shared libraries for Android arm64/x64, Windows x64/ARM64 and macOS ARM64, static archives for iOS ARM64 devices and simulators and single- and multithreaded browser-wasm, NativeAOT static libraries for Windows and macOS, and Android static archives for native hosts. Includes SDL's Android Java classes, exact-build C headers and NativeBindings profiles.</Description>
+    <PackageTags>sdl;sdl3;native;nativeaot;nativebindings;android;ios;macos;windows;browser-wasm;wasm</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>Zlib AND (Apache-2.0 WITH LLVM-exception)</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/hjc4869/LightPlayer-Packages</RepositoryUrl>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <NativeLibraryName>sdl3</NativeLibraryName>
+  </PropertyGroup>
+
+  <Import Project="../native-library/NativeLibrary.Package.targets" />
+
+  <ItemGroup>
+    <None Include="build/LightStudio.SDL3.props;build/LightStudio.SDL3.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../sdl/LICENSE.txt" Pack="true" PackagePath="licenses/SDL/" />
+  </ItemGroup>
+
+  <!-- SDL's Java classes are identical for both Android ABIs. -->
+  <PropertyGroup>
+    <_SDL3JavaArtifact Condition="$(_NativeLibraryRids.Contains(';android-x64;'))">$(_NativeLibraryArtifact)-android-x64</_SDL3JavaArtifact>
+    <_SDL3JavaArtifact Condition="$(_NativeLibraryRids.Contains(';android-arm64;'))">$(_NativeLibraryArtifact)-android-arm64</_SDL3JavaArtifact>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_SDL3JavaArtifact)' != ''">
+    <None Include="$(_SDL3JavaArtifact)/SDL3.jar" Pack="true" PackagePath="android/" />
+    <None Include="$(_SDL3JavaArtifact)/SDL3.proguard.txt" Pack="true" PackagePath="android/" />
+  </ItemGroup>
+</Project>

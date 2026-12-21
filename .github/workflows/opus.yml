@@ -1,0 +1,207 @@
+name: Build and publish LightStudio.Opus
+
+on:
+  push:
+    tags:
+      - "opus-v*"
+  workflow_dispatch:
+    inputs:
+      package_version:
+        description: NuGet package version
+        required: true
+        default: "1.6.1"
+        type: string
+      publish:
+        description: Publish the complete package as a GitHub release
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opus-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  JOBS: "4"
+  PYTHON: python
+  ANDROID_API_LEVEL: "21"
+  ANDROID_NDK_VERSION: 28.2.13676358
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+  IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check workflow and build scripts
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 .github/workflows/opus.yml
+          docker run --rm -v "$PWD:/repo" -w /repo --entrypoint shellcheck rhysd/actionlint:1.7.12 scripts/build-native-library.sh
+          python3 -m py_compile scripts/native-library-bindings.py
+
+  build:
+    name: Build opus-${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    needs: lint
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: android-arm64
+            runner: ubuntu-24.04
+            platform: android
+          - rid: android-x64
+            runner: ubuntu-24.04
+            platform: android
+          - rid: win-x64
+            runner: windows-2022
+            platform: windows
+            vc_arch: x64
+          - rid: win-arm64
+            runner: windows-2022
+            platform: windows
+            vc_arch: amd64_arm64
+          - rid: osx-arm64
+            runner: macos-15
+            platform: apple
+          - rid: ios-arm64
+            runner: macos-15
+            platform: apple
+          - rid: iossimulator-arm64
+            runner: macos-15
+            platform: apple
+    steps:
+      - name: Keep checked-out line endings
+        if: matrix.platform == 'windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Check out Opus with its release tags
+        run: git submodule update --init -- opus
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CMake and Ninja
+        run: python -m pip install cmake==3.31.6 ninja==1.11.1.4
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.platform == 'windows'
+        with:
+          arch: ${{ matrix.vc_arch }}
+      - uses: android-actions/setup-android@v4
+        if: matrix.platform == 'android'
+        with:
+          packages: 'ndk;28.2.13676358'
+      - name: Build Opus
+        run: |
+          if [[ "${{ matrix.platform }}" == android ]]; then
+            export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          elif [[ "${{ matrix.platform }}" == windows ]]; then
+            export PATH="/c/Program Files/LLVM/bin:$PATH"
+          fi
+          bash scripts/build-native-library.sh opus "${{ matrix.rid }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opus-${{ matrix.rid }}
+          path: artifacts/opus-${{ matrix.rid }}
+          if-no-files-found: error
+
+  build-browser-wasm:
+    name: Build opus WASM variants (${{ matrix.emsdk.flavor }})
+    runs-on: ubuntu-24.04
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        emsdk:
+          - version: '3.1.69'
+            flavor: em3
+          - version: '6.0.2'
+            flavor: em6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out Opus with its release tags
+        run: git submodule update --init -- opus
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ matrix.emsdk.version }}
+          actions-cache-folder: artifacts/emsdk-cache
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y cmake ninja-build
+      - name: Build single-threaded and multithreaded static libraries
+        env:
+          PYTHON: python3
+        run: |
+          for variant in browser-wasm browser-wasm-mt; do
+            bash scripts/build-native-library.sh opus "$variant"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opus-browser-wasm-${{ matrix.emsdk.flavor }}
+          path: artifacts/opus-browser-wasm-${{ matrix.emsdk.flavor }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opus-browser-wasm-mt-${{ matrix.emsdk.flavor }}
+          path: artifacts/opus-browser-wasm-mt-${{ matrix.emsdk.flavor }}
+          if-no-files-found: error
+
+  pack-and-publish:
+    name: Pack complete LightStudio.Opus
+    runs-on: ubuntu-24.04
+    needs: [build, build-browser-wasm]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out Opus licenses
+        run: git submodule update --init --depth 1 -- opus
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: opus-*
+          path: artifacts
+      - name: Resolve package version
+        id: version
+        env:
+          DISPATCH_VERSION: ${{ inputs.package_version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            package_version="$DISPATCH_VERSION"
+          else
+            package_version="${GITHUB_REF_NAME#opus-v}"
+          fi
+          if [[ ! "$package_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            printf 'Invalid NuGet package version: %s\n' "$package_version" >&2
+            exit 1
+          fi
+          echo "value=$package_version" >> "$GITHUB_OUTPUT"
+      - name: Pack all RIDs
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
+        run: >-
+          dotnet pack package/opus/LightStudio.Opus.csproj -c Release -o artifacts/packages
+          -p:PackageVersion="$PACKAGE_VERSION" -p:ContinuousIntegrationBuild=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LightStudio.Opus-nuget
+          path: artifacts/packages/LightStudio.Opus.*.nupkg
+          if-no-files-found: error
+      - name: Publish GitHub release
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: opus-v${{ steps.version.outputs.value }}
+          target_commitish: ${{ github.sha }}
+          name: LightStudio.Opus ${{ steps.version.outputs.value }}
+          files: artifacts/packages/LightStudio.Opus.*.nupkg
+          fail_on_unmatched_files: true
+          generate_release_notes: true

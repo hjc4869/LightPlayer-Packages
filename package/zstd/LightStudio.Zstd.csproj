@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <PackageId>LightStudio.Zstd</PackageId>
+    <Version>1.6.0</Version>
+    <Authors>LightStudio</Authors>
+    <Description>Zstandard (zstd) 1.6.0 compression native libraries for .NET: shared libraries for Android arm64/x64, Windows x64/ARM64 and macOS ARM64, static archives for iOS ARM64 devices and simulators and single- and multithreaded browser-wasm, and NativeAOT static libraries for Android, Windows and macOS, with exact-build C headers and NativeBindings profiles.</Description>
+    <PackageTags>zstd;zstandard;compression;native;nativeaot;nativebindings;android;ios;macos;windows;browser-wasm;wasm</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>BSD-3-Clause OR GPL-2.0-only</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/hjc4869/LightPlayer-Packages</RepositoryUrl>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <NativeLibraryName>zstd</NativeLibraryName>
+  </PropertyGroup>
+
+  <Import Project="../native-library/NativeLibrary.Package.targets" />
+
+  <ItemGroup>
+    <None Include="build/LightStudio.Zstd.props;build/LightStudio.Zstd.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../zstd/LICENSE;../../zstd/COPYING" Pack="true" PackagePath="licenses/zstd/" />
+  </ItemGroup>
+</Project>

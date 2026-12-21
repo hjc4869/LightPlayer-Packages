@@ -1,0 +1,56 @@
+<Project>
+  <PropertyGroup>
+    <_LightStudioSDL3TargetsWasm>false</_LightStudioSDL3TargetsWasm>
+    <_LightStudioSDL3TargetsWasm Condition="'$(RuntimeIdentifier)' == 'browser-wasm' or '$(TargetPlatformIdentifier)' == 'browser'">true</_LightStudioSDL3TargetsWasm>
+    <_LightStudioSDL3WasmEmsdk>em3</_LightStudioSDL3WasmEmsdk>
+    <_LightStudioSDL3WasmEmsdk Condition="'$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '11.0'))">em6</_LightStudioSDL3WasmEmsdk>
+    <_LightStudioSDL3WasmFlavor>wasm-$(_LightStudioSDL3WasmEmsdk)</_LightStudioSDL3WasmFlavor>
+    <_LightStudioSDL3WasmFlavor Condition="'$(WasmEnableThreads)' == 'true'">wasm-mt-$(_LightStudioSDL3WasmEmsdk)</_LightStudioSDL3WasmFlavor>
+
+    <!-- Android applications use libSDL3.so: its JNI_OnLoad would conflict with the one of a .NET Android NativeAOT library. -->
+    <_LightStudioSDL3StaticRid Condition="'$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64' or '$(RuntimeIdentifier)' == 'osx-arm64'">$(RuntimeIdentifier)</_LightStudioSDL3StaticRid>
+    <_LightStudioSDL3StaticDirectory>$(LightStudioSDL3PackageRoot)static/$(_LightStudioSDL3StaticRid)/</_LightStudioSDL3StaticDirectory>
+    <_LightStudioSDL3UseStatic>false</_LightStudioSDL3UseStatic>
+    <_LightStudioSDL3UseStatic Condition="'$(EnableStaticSDL3)' == 'true' and '$(PublishAot)' == 'true' and '$(_LightStudioSDL3StaticRid)' != ''">true</_LightStudioSDL3UseStatic>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_LightStudioSDL3TargetsWasm)' == 'true'">
+    <NativeFileReference Include="$(LightStudioSDL3PackageRoot)static/$(_LightStudioSDL3WasmFlavor)/libSDL3.a" Exclude="@(NativeFileReference)" />
+  </ItemGroup>
+
+  <!-- The iOS SDK links runtimes/<rid>/native/libSDL3.a by itself; this reference adds the frameworks SDL uses. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64' or '$(RuntimeIdentifier)' == 'iossimulator-arm64'">
+    <NativeReference Include="$(LightStudioSDL3PackageRoot)runtimes/$(RuntimeIdentifier)/native/libSDL3.a">
+      <Kind>Static</Kind>
+      <Frameworks>CoreMedia CoreVideo CoreAudio AudioToolbox AVFoundation CoreBluetooth CoreGraphics CoreMotion Foundation GameController Metal OpenGLES QuartzCore UIKit</Frameworks>
+      <WeakFrameworks>CoreHaptics</WeakFrameworks>
+    </NativeReference>
+  </ItemGroup>
+
+  <!-- SDL's Android backend calls its Java classes, registered by JNI_OnLoad in libSDL3. -->
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'android' and '$(AndroidApplication)' == 'true'">
+    <AndroidJavaLibrary Include="$(LightStudioSDL3PackageRoot)android/SDL3.jar" Exclude="@(AndroidJavaLibrary)" />
+    <ProguardConfiguration Include="$(LightStudioSDL3PackageRoot)android/SDL3.proguard.txt" Exclude="@(ProguardConfiguration)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_LightStudioSDL3UseStatic)' == 'true' and ('$(_LightStudioSDL3StaticRid)' == 'win-x64' or '$(_LightStudioSDL3StaticRid)' == 'win-arm64')">
+    <NativeLibrary Include="$(_LightStudioSDL3StaticDirectory)SDL3.lib" Exclude="@(NativeLibrary)" />
+    <NativeLibrary Include="kernel32.lib;user32.lib;gdi32.lib;winmm.lib;imm32.lib;ole32.lib;oleaut32.lib;version.lib;uuid.lib;advapi32.lib;setupapi.lib;shell32.lib;dinput8.lib" Exclude="@(NativeLibrary)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_LightStudioSDL3UseStatic)' == 'true' and '$(_LightStudioSDL3StaticRid)' == 'osx-arm64'">
+    <NativeLibrary Include="$(_LightStudioSDL3StaticDirectory)libSDL3.a" Exclude="@(NativeLibrary)" />
+    <_LightStudioSDL3Framework Include="CoreMedia;CoreVideo;Cocoa;IOKit;ForceFeedback;Carbon;CoreAudio;AudioToolbox;AVFoundation;Foundation;GameController;Metal;QuartzCore" />
+    <LinkerArg Include="@(_LightStudioSDL3Framework->'-framework %(Identity)')" />
+    <LinkerArg Include="-weak_framework UniformTypeIdentifiers;-weak_framework CoreHaptics" />
+  </ItemGroup>
+
+  <!-- Statically linked publishes must not also carry the shared libraries from runtimes/. -->
+  <Target Name="RemoveLightStudioSDL3RuntimeAssets" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(_LightStudioSDL3UseStatic)' == 'true'">
+    <ItemGroup>
+      <_LightStudioSDL3PublishAssetToRemove Include="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'LightStudio.SDL3'" />
+      <ResolvedFileToPublish Remove="@(_LightStudioSDL3PublishAssetToRemove)" />
+    </ItemGroup>
+  </Target>
+</Project>

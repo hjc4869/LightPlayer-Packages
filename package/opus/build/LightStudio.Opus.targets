@@ -1,0 +1,43 @@
+<Project>
+  <PropertyGroup>
+    <_LightStudioOpusTargetsWasm>false</_LightStudioOpusTargetsWasm>
+    <_LightStudioOpusTargetsWasm Condition="'$(RuntimeIdentifier)' == 'browser-wasm' or '$(TargetPlatformIdentifier)' == 'browser'">true</_LightStudioOpusTargetsWasm>
+    <_LightStudioOpusWasmEmsdk>em3</_LightStudioOpusWasmEmsdk>
+    <_LightStudioOpusWasmEmsdk Condition="'$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '11.0'))">em6</_LightStudioOpusWasmEmsdk>
+    <_LightStudioOpusWasmFlavor>wasm-$(_LightStudioOpusWasmEmsdk)</_LightStudioOpusWasmFlavor>
+    <_LightStudioOpusWasmFlavor Condition="'$(WasmEnableThreads)' == 'true'">wasm-mt-$(_LightStudioOpusWasmEmsdk)</_LightStudioOpusWasmFlavor>
+
+    <_LightStudioOpusStaticRid Condition="'$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64' or '$(RuntimeIdentifier)' == 'osx-arm64'">$(RuntimeIdentifier)</_LightStudioOpusStaticRid>
+    <_LightStudioOpusStaticRid Condition="'$(RuntimeIdentifier)' == 'android-arm64' or '$(RuntimeIdentifier)' == 'android-x64'">$(RuntimeIdentifier)</_LightStudioOpusStaticRid>
+    <_LightStudioOpusStaticDirectory>$(LightStudioOpusPackageRoot)static/$(_LightStudioOpusStaticRid)/</_LightStudioOpusStaticDirectory>
+    <_LightStudioOpusUseStatic>false</_LightStudioOpusUseStatic>
+    <_LightStudioOpusUseStatic Condition="'$(EnableStaticOpus)' == 'true' and '$(PublishAot)' == 'true' and '$(_LightStudioOpusStaticRid)' != ''">true</_LightStudioOpusUseStatic>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_LightStudioOpusTargetsWasm)' == 'true'">
+    <NativeFileReference Include="$(LightStudioOpusPackageRoot)static/$(_LightStudioOpusWasmFlavor)/libopus.a" Exclude="@(NativeFileReference)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_LightStudioOpusUseStatic)' == 'true' and ('$(_LightStudioOpusStaticRid)' == 'win-x64' or '$(_LightStudioOpusStaticRid)' == 'win-arm64')">
+    <NativeLibrary Include="$(_LightStudioOpusStaticDirectory)opus.lib" Exclude="@(NativeLibrary)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_LightStudioOpusUseStatic)' == 'true' and '$(_LightStudioOpusStaticRid)' == 'osx-arm64'">
+    <NativeLibrary Include="$(_LightStudioOpusStaticDirectory)libopus.a" Exclude="@(NativeLibrary)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_LightStudioOpusUseStatic)' == 'true' and ('$(_LightStudioOpusStaticRid)' == 'android-arm64' or '$(_LightStudioOpusStaticRid)' == 'android-x64')">
+    <NativeLibrary Include="$(_LightStudioOpusStaticDirectory)libopus.a" Exclude="@(NativeLibrary)" />
+    <NativeSystemLibrary Include="m" Exclude="@(NativeSystemLibrary)" />
+    <LinkerArg Include="-Wl,--exclude-libs,libopus.a;-Wl,-z,max-page-size=16384" Exclude="@(LinkerArg)" />
+  </ItemGroup>
+
+  <!-- Statically linked publishes must not also carry the shared libraries from runtimes/. -->
+  <Target Name="RemoveLightStudioOpusRuntimeAssets" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(_LightStudioOpusUseStatic)' == 'true'">
+    <ItemGroup>
+      <_LightStudioOpusPublishAssetToRemove Include="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'LightStudio.Opus'" />
+      <ResolvedFileToPublish Remove="@(_LightStudioOpusPublishAssetToRemove)" />
+    </ItemGroup>
+  </Target>
+</Project>

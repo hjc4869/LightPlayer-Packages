@@ -7,6 +7,9 @@ This repository builds native, managed, and data-only NuGet packages for .NET:
 - [LightStudio.Onnx](package/onnx/README.md): ONNX Runtime 1.30.0 with its complete .NET managed API for eight native RIDs, WebGPU through a LightStudio.WebGPU dependency on Linux and Android, and CoreML on macOS and iOS. See the package README for release build instructions and platform limitations.
 - [LightStudio.WebGPU](package/webgpu/README.md): Independently built Dawn WebGPU C API for Linux/Android (Vulkan), Windows x64/ARM64 (D3D12), and macOS/iOS ARM64 (Metal), with upstream Dawn versioning, exact-build headers, standalone dispatch sources, and NativeBindings profiles.
 - [LightStudio.sqlite-vec](package/sqlite-vec/README.md): sqlite-vec 0.1.9 shared and static native extensions for eight desktop/Android RIDs, static iOS ARM64 device/simulator extensions, and single-threaded/multithreaded browser-WASM static libraries, with bundled SQLite for Android/WASM. Windows can use the system WinSQLite engine.
+- [LightStudio.SDL3](package/sdl3/README.md): SDL 3.4.22 shared and static libraries for Android, Windows, and macOS, static iOS ARM64 device/simulator and single-threaded/multithreaded browser-WASM archives, SDL's Android Java classes, exact-build headers, and NativeBindings profiles. See [SDL3, Opus, and Zstd builds](#sdl3-opus-and-zstd-builds).
+- [LightStudio.Opus](package/opus/README.md): Opus 1.6.1 audio codec libraries for the same runtimes, with exact-build headers and NativeBindings profiles.
+- [LightStudio.Zstd](package/zstd/README.md): Zstandard 1.6.0 compression libraries for the same runtimes, with exact-build headers and NativeBindings profiles.
 - [LightStudio.AvaloniaStatic](package/avalonia-static/README.md): Static SkiaSharp 4.159.0, HarfBuzzSharp 15.0.0.100, and ANGLE for Windows, Linux, macOS, and Android on x64 and ARM64, with no managed Avalonia dependency.
 - [LightStudio.GeoNames](package/geonames/README.md): Data-only offline cities1000 database with country and administrative names, seven name languages, stable GeoNames IDs, and a balanced spherical search index. Its independent workflow builds from GeoNames snapshots and packages the gzip-compressed binary with provenance, attribution, and MSBuild paths for embedding.
 - [LightStudio.Fonts](package/fonts/README.md): Data-only Noto Sans CJK SC Regular and Bold OpenType fonts, with the SIL Open Font License and an MSBuild asset directory. Its independent workflow packs the fonts and publishes GitHub releases.
@@ -444,3 +447,18 @@ dotnet pack package/photos/LightStudio.Photos.csproj --output artifacts/packages
 Local arm64 cross-builds inherit the installed toolchain's glibc/C++ sysroot baseline; use CI's native manylinux build for release compatibility. JPEG/zlib are built from the pinned sources rather than taken from the host or NDK.
 
 Push a `photos-v<package-version>` tag (initial version `photos-v0.22.2`) to publish a GitHub release with the complete `.nupkg` attached. Manual dispatch also builds the complete package and publishes a release only with `publish=true`.
+
+## SDL3, Opus, and Zstd Builds
+
+The [SDL3](.github/workflows/sdl3.yml), [Opus](.github/workflows/opus.yml), and [Zstd](.github/workflows/zstd.yml) workflows independently build the FFmpeg runtimes: `android-arm64`, `android-x64`, `win-x64`, `win-arm64`, `osx-arm64`, `ios-arm64`, `iossimulator-arm64`, and single-threaded and multithreaded `browser-wasm` for Emscripten 3.1.69 and 6.0.2. Linux applications use the libraries of their distribution or Flatpak runtime through the NativeBindings pkg-config provider, so no Linux binaries are built.
+
+All three libraries are built from submodules pinned to their release tags (`sdl`, `opus`, which FFmpeg's libopus encoder shares, and `zstd`) by [one script](scripts/build-native-library.sh), with CMake Release configurations and separate shared and static passes. Windows uses clang-cl with the MSVC ABI and `/MT` and cross-builds ARM64 on `windows-2022`; Apple targets build on `macos-15` for macOS 11.0 and iOS 15.0; Android builds on `ubuntu-24.04` with NDK r28c for API 21 and 16 KB pages. Each artifact carries an exact-build NativeBindings profile, which [the profile script](scripts/native-library-bindings.py) records from the build and validates again before packing.
+
+```bash
+git submodule update --init -- sdl opus zstd
+bash scripts/build-native-library.sh zstd android-arm64   # artifacts/zstd-android-arm64
+bash scripts/build-native-library.sh zstd browser-wasm    # artifacts/zstd-browser-wasm-em<major>
+dotnet pack package/zstd/LightStudio.Zstd.csproj -c Release -o artifacts/packages
+```
+
+A complete package needs all eleven artifacts of its library; `-p:NativeLibraryRuntimeIdentifiers=<rids>` packs a local subset under a prerelease version. The package READMEs describe the build hosts, linking, and platform requirements. Tags named `sdl3-v<version>`, `opus-v<version>`, and `zstd-v<version>` publish GitHub releases with the matching package attached after all build jobs pass; manual dispatch publishes one only with `publish=true`.

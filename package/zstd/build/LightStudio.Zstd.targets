@@ -1,0 +1,53 @@
+<Project>
+  <PropertyGroup>
+    <_LightStudioZstdTargetsWasm>false</_LightStudioZstdTargetsWasm>
+    <_LightStudioZstdTargetsWasm Condition="'$(RuntimeIdentifier)' == 'browser-wasm' or '$(TargetPlatformIdentifier)' == 'browser'">true</_LightStudioZstdTargetsWasm>
+    <_LightStudioZstdWasmEmsdk>em3</_LightStudioZstdWasmEmsdk>
+    <_LightStudioZstdWasmEmsdk Condition="'$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '11.0'))">em6</_LightStudioZstdWasmEmsdk>
+    <_LightStudioZstdWasmFlavor>wasm-$(_LightStudioZstdWasmEmsdk)</_LightStudioZstdWasmFlavor>
+    <_LightStudioZstdWasmFlavor Condition="'$(WasmEnableThreads)' == 'true'">wasm-mt-$(_LightStudioZstdWasmEmsdk)</_LightStudioZstdWasmFlavor>
+
+    <_LightStudioZstdStaticRid Condition="'$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64' or '$(RuntimeIdentifier)' == 'osx-arm64'">$(RuntimeIdentifier)</_LightStudioZstdStaticRid>
+    <_LightStudioZstdStaticRid Condition="'$(RuntimeIdentifier)' == 'android-arm64' or '$(RuntimeIdentifier)' == 'android-x64'">$(RuntimeIdentifier)</_LightStudioZstdStaticRid>
+    <_LightStudioZstdStaticDirectory>$(LightStudioZstdPackageRoot)static/$(_LightStudioZstdStaticRid)/</_LightStudioZstdStaticDirectory>
+    <_LightStudioZstdUseStatic>false</_LightStudioZstdUseStatic>
+    <_LightStudioZstdUseStatic Condition="'$(EnableStaticZstd)' == 'true' and '$(PublishAot)' == 'true' and '$(_LightStudioZstdStaticRid)' != ''">true</_LightStudioZstdUseStatic>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_LightStudioZstdTargetsWasm)' == 'true'">
+    <NativeFileReference Include="$(LightStudioZstdPackageRoot)static/$(_LightStudioZstdWasmFlavor)/libzstd.a" Exclude="@(NativeFileReference)" />
+  </ItemGroup>
+
+  <!--
+    .NET 11 and later ship zstd in the System.IO.Compression.Native framework on iOS. Loading the whole archive gives
+    the application's ZSTD_ references this package's definitions instead of the framework's exports.
+  -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64' or '$(RuntimeIdentifier)' == 'iossimulator-arm64'">
+    <NativeReference Include="$(LightStudioZstdPackageRoot)runtimes/$(RuntimeIdentifier)/native/libzstd.a">
+      <Kind>Static</Kind>
+      <ForceLoad>true</ForceLoad>
+    </NativeReference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_LightStudioZstdUseStatic)' == 'true' and ('$(_LightStudioZstdStaticRid)' == 'win-x64' or '$(_LightStudioZstdStaticRid)' == 'win-arm64')">
+    <NativeLibrary Include="$(_LightStudioZstdStaticDirectory)zstd.lib" Exclude="@(NativeLibrary)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_LightStudioZstdUseStatic)' == 'true' and '$(_LightStudioZstdStaticRid)' == 'osx-arm64'">
+    <NativeLibrary Include="$(_LightStudioZstdStaticDirectory)libzstd.a" Exclude="@(NativeLibrary)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_LightStudioZstdUseStatic)' == 'true' and ('$(_LightStudioZstdStaticRid)' == 'android-arm64' or '$(_LightStudioZstdStaticRid)' == 'android-x64')">
+    <NativeLibrary Include="$(_LightStudioZstdStaticDirectory)libzstd.a" Exclude="@(NativeLibrary)" />
+    <LinkerArg Include="-Wl,--exclude-libs,libzstd.a;-Wl,-z,max-page-size=16384" Exclude="@(LinkerArg)" />
+  </ItemGroup>
+
+  <!-- Statically linked publishes must not also carry the shared libraries from runtimes/. -->
+  <Target Name="RemoveLightStudioZstdRuntimeAssets" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(_LightStudioZstdUseStatic)' == 'true'">
+    <ItemGroup>
+      <_LightStudioZstdPublishAssetToRemove Include="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'LightStudio.Zstd'" />
+      <ResolvedFileToPublish Remove="@(_LightStudioZstdPublishAssetToRemove)" />
+    </ItemGroup>
+  </Target>
+</Project>
