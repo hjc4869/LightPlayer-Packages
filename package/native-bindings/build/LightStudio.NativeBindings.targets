@@ -73,8 +73,6 @@
 
   <ItemGroup Condition="'$(_NativeBindingsExecutable)' == 'true' and '$(_NativeBindingsDirectLink)' == 'true'">
     <DirectPInvoke Include="$(NativeBindingsImportName)" Exclude="@(DirectPInvoke)" />
-    <!-- Android NDK libraries are shared objects of the platform; the native linker resolves direct calls against their stubs. -->
-    <NativeSystemLibrary Include="$(NativeBindingsNdkLibraries)" Condition="'$(NativeBindingsNdkLibraries)' != ''" />
   </ItemGroup>
 
   <Target Name="_PrepareNativeBindingsOptions">
@@ -179,9 +177,39 @@
     <RemoveDuplicates Inputs="@(_NativeBindingsLinkSystemLibrary)">
       <Output TaskParameter="Filtered" ItemName="_NativeBindingsUniqueSystemLibrary" />
     </RemoveDuplicates>
+
+    <!--
+      Android NDK libraries stay shared objects of the platform, linked as the stub files of the target API level
+      rather than by name. The .NET 11 Android SDK links NativeAOT libraries with ld itself, passing NativeLibrary
+      files but no NativeSystemLibrary items, and searches only its own stubs of libc, libdl, liblog, libm, and
+      libz. Earlier SDKs search the API 21 stubs, which lack later libraries and functions. lld uses the first
+      library of each soname, so these stubs also take precedence over the SDK's.
+    -->
+    <PropertyGroup Condition="'@(_NativeBindingsUniqueSystemLibrary)' != ''">
+      <_NativeBindingsNdkLinkDirectory>$(_AndroidNdkDirectory)</_NativeBindingsNdkLinkDirectory>
+      <_NativeBindingsNdkLinkDirectory Condition="'$(_NativeBindingsNdkLinkDirectory)' == ''">$(AndroidNdkDirectory)</_NativeBindingsNdkLinkDirectory>
+      <_NativeBindingsNdkLinkDirectory Condition="'$(_NativeBindingsNdkLinkDirectory)' == ''">$(NativeBindingsNdkDirectory)</_NativeBindingsNdkLinkDirectory>
+      <_NativeBindingsNdkLinkHost Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows-x86_64</_NativeBindingsNdkLinkHost>
+      <_NativeBindingsNdkLinkHost Condition="$([MSBuild]::IsOSPlatform('OSX'))">darwin-x86_64</_NativeBindingsNdkLinkHost>
+      <_NativeBindingsNdkLinkHost Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux-x86_64</_NativeBindingsNdkLinkHost>
+      <_NativeBindingsNdkLinkAbi Condition="'$(NativeBindingsRuntime)' == 'android-arm64'">aarch64-linux-android</_NativeBindingsNdkLinkAbi>
+      <_NativeBindingsNdkLinkAbi Condition="'$(NativeBindingsRuntime)' == 'android-x64'">x86_64-linux-android</_NativeBindingsNdkLinkAbi>
+      <_NativeBindingsNdkLinkAbi Condition="'$(NativeBindingsRuntime)' == 'android-x86'">i686-linux-android</_NativeBindingsNdkLinkAbi>
+      <_NativeBindingsNdkLinkAbi Condition="'$(NativeBindingsRuntime)' == 'android-arm'">arm-linux-androideabi</_NativeBindingsNdkLinkAbi>
+      <_NativeBindingsNdkStubDirectory Condition="'$(_NativeBindingsNdkLinkDirectory)' != ''">$([MSBuild]::EnsureTrailingSlash('$(_NativeBindingsNdkLinkDirectory)'))toolchains/llvm/prebuilt/$(_NativeBindingsNdkLinkHost)/sysroot/usr/lib/$(_NativeBindingsNdkLinkAbi)/$(NativeBindingsAndroidApiLevel)/</_NativeBindingsNdkStubDirectory>
+    </PropertyGroup>
+    <Error Condition="'@(_NativeBindingsUniqueSystemLibrary)' != '' and ('$(_NativeBindingsNdkLinkAbi)' == '' or '$(NativeBindingsAndroidApiLevel)' == '')"
+           Text="Android NDK libraries (@(_NativeBindingsUniqueSystemLibrary)) need an Android runtime and API level, but the runtime is '$(NativeBindingsRuntime)' and NativeBindingsAndroidApiLevel is '$(NativeBindingsAndroidApiLevel)'." />
+    <Error Condition="'@(_NativeBindingsUniqueSystemLibrary)' != '' and ('$(_NativeBindingsNdkStubDirectory)' == '' or !Exists('$(_NativeBindingsNdkStubDirectory)'))"
+           Text="Linking Android NDK libraries (@(_NativeBindingsUniqueSystemLibrary)) needs the API $(NativeBindingsAndroidApiLevel) stub libraries of the Android NDK, but '$(_NativeBindingsNdkStubDirectory)' does not exist. Install the Android NDK, or set AndroidNdkDirectory or NativeBindingsNdkDirectory." />
+    <ItemGroup>
+      <_NativeBindingsNdkStub Include="@(_NativeBindingsUniqueSystemLibrary->'$(_NativeBindingsNdkStubDirectory)lib%(Identity).so')" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_NativeBindingsNdkStub.Identity)')" Text="Missing Android NDK stub library '%(_NativeBindingsNdkStub.Identity)'." />
+
     <ItemGroup>
       <NativeLibrary Include="@(_NativeBindingsLinkInput)" />
-      <NativeSystemLibrary Include="@(_NativeBindingsUniqueSystemLibrary)" Exclude="@(NativeSystemLibrary)" />
+      <NativeLibrary Include="@(_NativeBindingsNdkStub)" Exclude="@(NativeLibrary)" />
     </ItemGroup>
   </Target>
 </Project>
