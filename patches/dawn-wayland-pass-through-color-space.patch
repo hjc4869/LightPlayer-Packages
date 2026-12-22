@@ -1,0 +1,81 @@
+diff --git a/src/dawn/native/vulkan/PhysicalDeviceVk.cpp b/src/dawn/native/vulkan/PhysicalDeviceVk.cpp
+index 108d1ec191..880ac87f8c 100644
+--- a/src/dawn/native/vulkan/PhysicalDeviceVk.cpp
++++ b/src/dawn/native/vulkan/PhysicalDeviceVk.cpp
+@@ -1773,6 +1773,11 @@ ResultOrError<PhysicalDeviceSurfaceCapabilities> PhysicalDevice::GetSurfaceCapab
+         }
+     };
+     for (VkSurfaceFormatKHR surfaceFormat : vkCaps.formats) {
++        // Formats are listed once per color space. SwapChain::ChooseConfig needs the sRGB entry,
++        // which also keeps formats that only support other color spaces out of the capabilities.
++        if (surfaceFormat.colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
++            continue;
++        }
+         wgpu::TextureFormat format = ToWGPUSwapChainFormat(surfaceFormat.format);
+         if (format != wgpu::TextureFormat::Undefined) {
+             capabilities.formats.push_back(format);
+diff --git a/src/dawn/native/vulkan/SwapChainVk.cpp b/src/dawn/native/vulkan/SwapChainVk.cpp
+index e08cc728bd..7ad08bb8f2 100644
+--- a/src/dawn/native/vulkan/SwapChainVk.cpp
++++ b/src/dawn/native/vulkan/SwapChainVk.cpp
+@@ -311,14 +311,21 @@ ResultOrError<SwapChain::Config> SwapChain::ChooseConfig(
+     config.format = VulkanImageFormat(ToBackend(GetDevice()), config.wgpuFormat);
+     config.colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+ 
+-    bool formatIsSupported = false;
+-    for (const VkSurfaceFormatKHR& format : surfaceInfo.formats) {
+-        if (format.format == config.format && format.colorSpace == config.colorSpace) {
+-            formatIsSupported = true;
+-            break;
+-        }
++    auto SupportsColorSpace = [&](VkColorSpaceKHR colorSpace) -> bool {
++        return std::any_of(surfaceInfo.formats.begin(), surfaceInfo.formats.end(),
++                           [&](const VkSurfaceFormatKHR& format) {
++                               return format.format == config.format &&
++                                      format.colorSpace == colorSpace;
++                           });
++    };
++    // A wl_surface can have only one wp_color_management_surface_v1, and drivers may create it for
++    // the sRGB color space. Leave it to the application, which owns the wl_surface.
++    if (GetSurface()->GetType() == Surface::Type::WaylandSurface &&
++        ToBackend(GetDevice())->GetGlobalInfo().HasExt(InstanceExt::SwapchainColorSpace) &&
++        SupportsColorSpace(VK_COLOR_SPACE_PASS_THROUGH_EXT)) {
++        config.colorSpace = VK_COLOR_SPACE_PASS_THROUGH_EXT;
+     }
+-    if (!formatIsSupported) {
++    if (!SupportsColorSpace(config.colorSpace)) {
+         return DAWN_MAKE_UNRECOVERABLE_ERROR(absl::StrFormat(
+             "Vulkan SwapChain must support %s with sRGB colorspace.", config.wgpuFormat));
+     }
+diff --git a/src/dawn/native/vulkan/VulkanExtensions.cpp b/src/dawn/native/vulkan/VulkanExtensions.cpp
+index 2e4be1b9fc..a9bd974e92 100644
+--- a/src/dawn/native/vulkan/VulkanExtensions.cpp
++++ b/src/dawn/native/vulkan/VulkanExtensions.cpp
+@@ -49,6 +49,7 @@ static constexpr std::array<InstanceExtInfo, kInstanceExtCount> sInstanceExtInfo
+     {InstanceExt::XcbSurface, "VK_KHR_xcb_surface"},
+     {InstanceExt::XlibSurface, "VK_KHR_xlib_surface"},
+     {InstanceExt::AndroidSurface, "VK_KHR_android_surface"},
++    {InstanceExt::SwapchainColorSpace, "VK_EXT_swapchain_colorspace"},
+ 
+     {InstanceExt::DebugUtils, "VK_EXT_debug_utils"},
+     {InstanceExt::ValidationFeatures, "VK_EXT_validation_features"},
+@@ -98,6 +99,7 @@ InstanceExtSet EnsureDependencies(const InstanceExtSet& advertisedExts) {
+             case InstanceExt::AndroidSurface:
+             case InstanceExt::FuchsiaImagePipeSurface:
+             case InstanceExt::MetalSurface:
++            case InstanceExt::SwapchainColorSpace:
+             case InstanceExt::WaylandSurface:
+             case InstanceExt::Win32Surface:
+             case InstanceExt::XcbSurface:
+diff --git a/src/dawn/native/vulkan/VulkanExtensions.h b/src/dawn/native/vulkan/VulkanExtensions.h
+index eafb86872c..a8351052e7 100644
+--- a/src/dawn/native/vulkan/VulkanExtensions.h
++++ b/src/dawn/native/vulkan/VulkanExtensions.h
+@@ -47,6 +47,7 @@ enum class InstanceExt : uint32_t {
+     XcbSurface,
+     XlibSurface,
+     AndroidSurface,
++    SwapchainColorSpace,
+ 
+     // Others
+     DebugUtils,

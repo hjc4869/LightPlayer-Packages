@@ -88,6 +88,13 @@ case "$TARGET" in
 esac
 
 cmake -S "$ROOT_DIR/scripts/webgpu" -B "$BUILD_DIR" -G Ninja "${cmake_args[@]}"
+if [[ "$TARGET" == linux-* ]]; then
+  dawn_patch="$ROOT_DIR/patches/dawn-wayland-pass-through-color-space.patch"
+  if ! git -C "$BUILD_DIR/_deps/dawn-src" apply --reverse --check "$dawn_patch" 2>/dev/null; then
+    git -C "$BUILD_DIR/_deps/dawn-src" apply --check "$dawn_patch"
+    git -C "$BUILD_DIR/_deps/dawn-src" apply "$dawn_patch"
+  fi
+fi
 cmake --build "$BUILD_DIR" --target webgpu_dawn dawn_proc --parallel "${JOBS:-8}"
 mkdir -p "$PREFIX/licenses/dawn" "$PREFIX/licenses/toolchain"
 dawn_library="$(find "$BUILD_DIR/_deps/dawn-build" -type f -name "$library_name" -print -quit)"

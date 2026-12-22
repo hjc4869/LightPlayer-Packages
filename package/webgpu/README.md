@@ -27,6 +27,15 @@ On Linux, the library does not link X11 or Wayland libraries, so it also loads o
 machines without them. Dawn opens `libX11.so.6`, and `libX11-xcb.so.1` if present, when
 it creates a surface from a `WGPUSurfaceSourceXlibWindow`. XCB window surfaces are not
 supported by Dawn; `WGPUSurfaceSourceWaylandSurface` needs no extra library.
+The Linux build differs from upstream Dawn on Wayland:
+`patches/dawn-wayland-pass-through-color-space.patch` creates swapchains with
+`VK_COLOR_SPACE_PASS_THROUGH_EXT` when the driver offers it for the format, instead of
+always using the sRGB color space. With sRGB, Mesa creates the surface's
+`wp_color_management_surface_v1` itself, and a surface can have only one, so an application
+that creates its own, for HDR or wide color, fails with a protocol error. The application
+decides the color description of its `wl_surface`; without one, the compositor treats the
+content as untagged. The patch also lists each format once in `wgpuSurfaceGetCapabilities`
+and leaves out formats without sRGB color space support, on every window system.
 On Vulkan, Dawn allows only one of `SharedFenceSyncFD`, `SharedFenceVkSemaphoreOpaqueFD`
 and `SharedFenceVkSemaphoreZirconHandle` per device; requesting more fails device creation.
 The iOS build targets automatically
