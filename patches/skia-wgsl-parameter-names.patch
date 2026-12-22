@@ -1,0 +1,16 @@
+diff --git a/src/sksl/codegen/SkSLWGSLCodeGenerator.cpp b/src/sksl/codegen/SkSLWGSLCodeGenerator.cpp
+index cbea97a..9a99087 100644
+--- a/src/sksl/codegen/SkSLWGSLCodeGenerator.cpp
++++ b/src/sksl/codegen/SkSLWGSLCodeGenerator.cpp
+@@ -1944,8 +1944,9 @@ void WGSLCodeGenerator::writeFunctionDeclaration(const FunctionDeclaration& decl
+                 this->write("_skParam");
+                 this->write(std::to_string(index));
+             } else {
+-                // Use the name directly from the SkSL program.
+-                this->write(this->assembleName(param.name()));
++                // Use the same name as references to the parameter. It differs from the name in the
++                // SkSL program if that is also the name of an intrinsic.
++                this->write(this->assembleName(param.mangledName()));
+             }
+             this->write(": ");
+             if (param.type().isUnsizedArray()) {

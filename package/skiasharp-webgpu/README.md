@@ -6,8 +6,6 @@ where `SKGraphiteContext.IsBackendAvailable(SKGraphiteBackend.Dawn)` is false.
 
 Everything else in the stock library stays available: raster, Ganesh on OpenGL
 and Vulkan, Graphite on Vulkan, PDF, Skottie, and the same exported functions.
-The library also carries the fontconfig enumeration fix from mono/SkiaSharp#5210,
-as `LightStudio.AvaloniaStatic` does.
 
 Skia links the Dawn library of
 [LightStudio.WebGPU](../webgpu/README.md) **159.0.1** instead of containing its own
@@ -26,7 +24,7 @@ each other.
 
 The package depends on exactly SkiaSharp 4.159.0 and LightStudio.WebGPU 159.0.1.
 Browser projects do not need it: the WebAssembly library of SkiaSharp 4.159.0
-already contains Graphite on WebGPU.
+already contains Graphite on WebGPU, but without the [fixes](#skia-fixes) below.
 
 `SkiaSharp.NativeAssets.Linux` may stay referenced, for example through
 `Avalonia.Skia`. The `buildTransitive` targets keep this package's library for the
@@ -41,6 +39,30 @@ Do not combine the package with the static libraries of `LightStudio.AvaloniaSta
 `libSkiaSharp.so` finds `libwebgpu_dawn.so` in its own directory (`$ORIGIN`
 RUNPATH). Ship a single copy: a second file at another path is loaded as a separate
 Dawn, and handles are not valid across the two.
+
+## Skia fixes
+
+The library differs from Skia M159 in SkiaSharp 4.159.0 by these fixes. Skia's main
+branch did not have the Graphite and WGSL ones in December 2026.
+
+- `patches/skia-graphite-failed-pipelines.patch`
+  - A fragment shader can be valid SkSL and still fail as WGSL, for example `clamp`
+    with a constant lower bound above the upper one. On Dawn, only the draws that use
+    the shader are missing. Before, `InsertRecording` crashed the process, and without
+    the crash the whole recording would be lost. `InsertRecording` reports success; the
+    shader and its errors go to Skia's log, and Dawn reports invalid WGSL to the
+    device's uncaptured error callback. Skia keeps the result, so the shader is not
+    compiled again for every frame.
+  - If a pipeline cannot be created for another reason, on Dawn or Vulkan,
+    `InsertRecording` returns a failure status instead of crashing. Nothing in that
+    recording is reliably drawn.
+- `patches/skia-wgsl-parameter-names.patch`: SkSL function parameters named like an
+  intrinsic, such as `float distance`, no longer produce invalid WGSL.
+- The fontconfig enumeration fix from mono/SkiaSharp#5210, as in
+  `LightStudio.AvaloniaStatic`.
+
+The browser uses SkiaSharp's stock WebAssembly library, which has none of these fixes.
+Do not rely on them for shaders that also run there.
 
 ## Create a context
 
@@ -65,6 +87,9 @@ using var context = SKGraphiteContext.CreateDawn(backend);
 - Device features are optional. Skia checks the device for each one it can use; the
   list is in `tools/graphite/dawn/GraphiteDawnToggles.cpp` of the Skia sources.
   Several are offered only if the instance has the `allow_unsafe_apis` toggle.
+- On lavapipe (Mesa 26.3.2), do not request `FramebufferFetch` and
+  `MSAARenderToSingleSampled` together: some blend modes then draw wrong colors.
+  Either one alone works.
 
 ## Build
 

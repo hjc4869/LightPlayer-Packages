@@ -1,0 +1,79 @@
+diff --git a/src/gpu/graphite/dawn/DawnGraphicsPipeline.cpp b/src/gpu/graphite/dawn/DawnGraphicsPipeline.cpp
+index 7baf9b0..03f2171 100644
+--- a/src/gpu/graphite/dawn/DawnGraphicsPipeline.cpp
++++ b/src/gpu/graphite/dawn/DawnGraphicsPipeline.cpp
+@@ -376,6 +376,7 @@ sk_sp<DawnGraphicsPipeline> DawnGraphicsPipeline::Make(
+     const int numTexturesAndSamplers = shaderInfo->numFragmentTexturesAndSamplers();
+ 
+     const bool hasFragmentSkSL = !fsSkSL.empty();
++    bool fragmentFailed = false;
+     if (hasFragmentSkSL) {
+         if (!skgpu::SkSLToWGSL(caps.shaderCaps(),
+                                fsSkSL,
+@@ -383,12 +384,16 @@ sk_sp<DawnGraphicsPipeline> DawnGraphicsPipeline::Make(
+                                settings,
+                                &fsCode,
+                                &fsInterface,
+-                               errorHandler)) {
+-            return {};
+-        }
+-        if (!DawnCompileWGSLShaderModule(sharedContext, shaderInfo->fsLabel().c_str(), fsCode,
++                               errorHandler) ||
++            !DawnCompileWGSLShaderModule(sharedContext, shaderInfo->fsLabel().c_str(), fsCode,
+                                          &fsModule, errorHandler)) {
+-            return {};
++            // A client's runtime effect can be valid SkSL and still not be valid WGSL. Without a
++            // pipeline, the whole Recording would fail. Use one that writes neither color nor depth
++            // instead, so only the draws with this paint are missing. It keeps the layout that
++            // their bindings need, and the stencil operations that later draws rely on.
++            SKIA_LOG_W("Failed to compile a fragment shader. Draws that use it will be missing.");
++            fsModule = sharedContext->noopFragment();
++            fragmentFailed = true;
+         }
+     }
+ 
+@@ -415,7 +420,7 @@ sk_sp<DawnGraphicsPipeline> DawnGraphicsPipeline::Make(
+     skgpu::BlendEquation equation = blendInfo.fEquation;
+     skgpu::BlendCoeff srcCoeff = blendInfo.fSrcBlend;
+     skgpu::BlendCoeff dstCoeff = blendInfo.fDstBlend;
+-    bool blendOn = !skgpu::BlendShouldDisable(equation, srcCoeff, dstCoeff);
++    bool blendOn = !fragmentFailed && !skgpu::BlendShouldDisable(equation, srcCoeff, dstCoeff);
+ 
+     wgpu::BlendState blend;
+     if (blendOn) {
+@@ -430,8 +435,9 @@ sk_sp<DawnGraphicsPipeline> DawnGraphicsPipeline::Make(
+     wgpu::ColorTargetState colorTarget;
+     colorTarget.format = TextureFormatToDawnFormat(renderPassDesc.fColorAttachment.fFormat);
+     colorTarget.blend = blendOn ? &blend : nullptr;
+-    colorTarget.writeMask = blendInfo.fWritesColor && hasFragmentSkSL ? wgpu::ColorWriteMask::All
+-                                                                      : wgpu::ColorWriteMask::None;
++    colorTarget.writeMask = blendInfo.fWritesColor && hasFragmentSkSL && !fragmentFailed
++                                    ? wgpu::ColorWriteMask::All
++                                    : wgpu::ColorWriteMask::None;
+ 
+ #if !defined(__EMSCRIPTEN__)
+     const bool loadMsaaFromResolve =
+@@ -471,7 +477,7 @@ sk_sp<DawnGraphicsPipeline> DawnGraphicsPipeline::Make(
+ 
+         if (depthSettings.enabled()) {
+             SkASSERT(TextureFormatHasDepth(dsFormat));
+-            depthStencil.depthWriteEnabled = depthSettings.fWriteEnabled;
++            depthStencil.depthWriteEnabled = depthSettings.fWriteEnabled && !fragmentFailed;
+             depthStencil.depthCompare = compare_op_to_dawn(depthSettings.fCompareOp);
+         }
+ 
+diff --git a/src/gpu/graphite/task/RenderPassTask.cpp b/src/gpu/graphite/task/RenderPassTask.cpp
+index 9797ffc..e18cc5f 100644
+--- a/src/gpu/graphite/task/RenderPassTask.cpp
++++ b/src/gpu/graphite/task/RenderPassTask.cpp
+@@ -293,7 +293,9 @@ Task::Status RenderPassTask::addCommands(Context* context,
+ bool RenderPassTask::visitPipelines(const std::function<bool(const GraphicsPipeline*)>& visitor) {
+     for (const std::unique_ptr<DrawPass>& pass : fDrawPasses) {
+         for (const GraphicsPipelineHandle& pipelineHandle : pass->pipelineHandles()) {
+-            if (!visitor(pipelineHandle.pipelineOrNull().get())) {
++            // There is no pipeline if its creation failed, or if addCommands() failed earlier.
++            sk_sp<GraphicsPipeline> pipeline = pipelineHandle.pipelineOrNull();
++            if (pipeline && !visitor(pipeline.get())) {
+                 return false;
+             }
+         }

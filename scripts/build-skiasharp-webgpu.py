@@ -23,7 +23,8 @@ def load(name):
 skia_build = load("build-avalonia-static")
 ROOT, SOURCES, run = skia_build.ROOT, skia_build.SOURCES, skia_build.run
 RIDS = ["linux-x64", "linux-arm64"]
-PATCH = ROOT / "patches/skia-external-dawn-package.patch"
+PATCHES = [ROOT / "patches" / f"{name}.patch" for name in (
+    "skia-external-dawn-package", "skia-graphite-failed-pipelines", "skia-wgsl-parameter-names")]
 DAWN_LIBRARY = "libwebgpu_dawn.so"
 # What libSkiaSharp.so from SkiaSharp.NativeAssets.Linux needs, plus Dawn.
 ALLOWED_DEPENDENCIES = {
@@ -47,11 +48,12 @@ def dawn_package(directory, version, rid, work):
     return directory, include, library
 
 
-def patch_dawn(skia):
-    try:
-        run("git", "-C", skia, "apply", "--reverse", "--check", PATCH)
-    except subprocess.CalledProcessError:
-        run("git", "-C", skia, "apply", PATCH)
+def apply_patches(skia):
+    for patch in PATCHES:
+        try:
+            run("git", "-C", skia, "apply", "--reverse", "--check", patch)
+        except subprocess.CalledProcessError:
+            run("git", "-C", skia, "apply", patch)
 
 
 def native_version(skia_sharp, name, kind):
@@ -136,7 +138,7 @@ def main():
     skia = skia_sharp / "externals/skia"
     skia_build.sync_skia_deps(skia)
     skia_build.patch_fontconfig(skia)
-    patch_dawn(skia)
+    apply_patches(skia)
 
     options = skia_args(skia_sharp, args.rid, include, library)
     # One directory per Dawn version: Ninja compares times, and a package's headers can be older than the objects.
