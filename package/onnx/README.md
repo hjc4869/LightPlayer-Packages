@@ -159,7 +159,7 @@ download the exact `LightStudio.WebGPU` NuGet package from its
 `webgpu-v<version>` GitHub release, verify its API hashes, and compile only its
 public/generated headers and standalone proc sources using ONNX's toolchain.
 There is no source-build fallback. The default is the repository's current Dawn
-pin, `159.0.0`, even when that package has not been built or published;
+pin, `159.0.1`, even when that package has not been built or published;
 publish the independent WebGPU release first or select an available version.
 
 `WEBGPU_PACKAGE_VERSION` selects the release used by native builds.
@@ -168,7 +168,7 @@ dependency and defaults to the same Dawn pin, independently of ONNX's
 `PackageVersion`. For example:
 
 ```sh
-export WEBGPU_PACKAGE_VERSION=159.0.0
+export WEBGPU_PACKAGE_VERSION=159.0.1
 bash scripts/build-onnx.sh linux-x64
 dotnet pack package/onnx/LightStudio.Onnx.csproj -c Release -o artifacts/packages \
     -p:OnnxRuntimeIdentifiers=linux-x64 \

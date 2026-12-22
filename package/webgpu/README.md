@@ -10,7 +10,7 @@ binding or ONNX package dependency.
 
 | RIDs | Requirements |
 | --- | --- |
-| `linux-x64`, `linux-arm64` | glibc 2.39 baseline; compatible Vulkan driver/loader |
+| `linux-x64`, `linux-arm64` | glibc 2.39 baseline; compatible Vulkan driver/loader; X11 (Xlib) and Wayland surfaces since 159.0.1 |
 | `android-arm64`, `android-x64` | Android 8.1 (API 27) or later; compatible Vulkan driver |
 | `osx-arm64` | macOS 13 or later; Metal |
 | `ios-arm64`, `iossimulator-arm64` | iOS 16 or later; Metal; static ARM64 device/simulator archives |
@@ -22,7 +22,14 @@ and `libwebgpu_dawn.a` on iOS. Windows also includes the matching import `.lib`.
 The library implements the WebGPU C entry points directly. The C++ runtime is
 linked statically on Linux, Android and Windows. Apple uses the system C++ runtime.
 Android uses 16 KB page alignment and does not require `libc++_shared.so`.
-GPU availability depends on the platform driver. The iOS build targets automatically
+GPU availability depends on the platform driver.
+On Linux, the library does not link X11 or Wayland libraries, so it also loads on
+machines without them. Dawn opens `libX11.so.6`, and `libX11-xcb.so.1` if present, when
+it creates a surface from a `WGPUSurfaceSourceXlibWindow`. XCB window surfaces are not
+supported by Dawn; `WGPUSurfaceSourceWaylandSurface` needs no extra library.
+On Vulkan, Dawn allows only one of `SharedFenceSyncFD`, `SharedFenceVkSemaphoreOpaqueFD`
+and `SharedFenceVkSemaphoreZirconHandle` per device; requesting more fails device creation.
+The iOS build targets automatically
 link the static archive, C++ runtime, and Metal, Foundation, IOSurface and QuartzCore
 frameworks. Use `__Internal` for iOS P/Invoke imports. Windows uses the system
 D3D12/FXC path without requiring the Agility SDK or bundling DXC; optional features
@@ -34,7 +41,7 @@ Use the [LightStudio.NativeBindings](../native-bindings/README.md) package separ
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="LightStudio.WebGPU" Version="159.0.0" />
+  <PackageReference Include="LightStudio.WebGPU" Version="159.0.1" />
 </ItemGroup>
 <PropertyGroup>
   <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -104,7 +111,7 @@ Chromium release `159.0.8154.113`'s Dawn commit
 Sources are checked out from the official Dawn Git repository at
 `dawn.googlesource.com`, using the immutable commit rather than a moving
 Chromium branch. Git is required on build hosts, not on consumer machines.
-The NuGet version defaults to `159.0.0` and follows
+The NuGet version defaults to `159.0.1` and follows
 `<Chromium milestone>.<Dawn snapshot increment>.<packaging fix>` independently
 of ONNX. The milestone does not guarantee Dawn C API or ABI compatibility;
 always use the matching headers and native library. Each build writes
@@ -114,11 +121,11 @@ always use the matching headers and native library. Each build writes
 bash scripts/build-webgpu.sh linux-x64
 dotnet pack package/webgpu/LightStudio.WebGPU.csproj -c Release \
   -o artifacts/packages -p:WebGPURuntimeIdentifiers=linux-x64 \
-  -p:PackageVersion=159.0.0-local.1
+  -p:PackageVersion=159.0.1-local.1
 ```
 
 Milestone-based versions sort below the previous date-based versions in NuGet.
-Existing consumers must explicitly select `159.0.0` when migrating; automatic
+Existing consumers must explicitly select `159.0.1` when migrating; automatic
 update discovery will not treat it as newer than a date-based release.
 
 Use `scripts/webgpu-linux.Dockerfile` for release-compatible glibc requirements.

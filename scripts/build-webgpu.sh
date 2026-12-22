@@ -32,7 +32,9 @@ case "$TARGET" in
       printf 'Build %s on a native %s Linux host.\n' "$TARGET" "$expected_arch" >&2
       exit 1
     fi
-    cmake_args+=(-DDAWN_ENABLE_VULKAN=ON "-DCMAKE_C_COMPILER=${CC:-clang}" "-DCMAKE_CXX_COMPILER=${CXX:-clang++}"
+    # Dawn loads libX11 and libX11-xcb at run time, only for Xlib surfaces.
+    cmake_args+=(-DDAWN_ENABLE_VULKAN=ON -DDAWN_USE_X11=ON -DDAWN_USE_WAYLAND=ON
+      "-DCMAKE_C_COMPILER=${CC:-clang}" "-DCMAKE_CXX_COMPILER=${CXX:-clang++}"
       '-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc -Wl,--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a')
     sysroot_kind=linux-glibc
     sysroot_version="$(getconf GNU_LIBC_VERSION)"

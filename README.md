@@ -328,7 +328,7 @@ Android builds use NDK r28c and default to API 27 with 16 KB page alignment.
 macOS and iOS target 15.0. iOS builds are static only.
 
 ```sh
-export WEBGPU_PACKAGE_VERSION=159.0.0
+export WEBGPU_PACKAGE_VERSION=159.0.1
 bash scripts/build-onnx.sh linux-x64
 dotnet pack package/onnx/LightStudio.Onnx.csproj -c Release -o artifacts/packages \
   -p:LightStudioWebGPUVersion="$WEBGPU_PACKAGE_VERSION" \
@@ -344,7 +344,7 @@ Tags named `onnx-v<version>` publish GitHub releases with only the ONNX package
 attached after all build jobs succeed. Manual dispatch with `publish=true` also
 publishes a release. The manual `webgpu_package_version` input selects WebGPU for
 both compilation and the exact NuGet dependency. It defaults to the current Dawn
-pin, `159.0.0`, regardless of release availability. Missing releases fail
+pin, `159.0.1`, regardless of release availability. Missing releases fail
 without falling back to a source build or another version.
 
 ## WebGPU Builds
@@ -365,7 +365,7 @@ dotnet pack package/webgpu/LightStudio.WebGPU.csproj -c Release -o artifacts/pac
 Collect all nine `webgpu-<rid>` outputs for a complete WebGPU package. iOS uses
 static archives; macOS and Windows use shared libraries. Release
 Linux builds use the pinned [Ubuntu image](scripts/webgpu-linux.Dockerfile).
-The default NuGet version is `159.0.0`, after the pinned Chromium milestone.
+The default NuGet version is `159.0.1`, after the pinned Chromium milestone.
 Manual `package_version` or local `-p:PackageVersion=...` overrides the package
 version without changing the source pin. Tags named
 `webgpu-v<package-version>` publish only WebGPU; manual `publish=true` does the

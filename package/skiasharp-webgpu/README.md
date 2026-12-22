@@ -10,7 +10,7 @@ The library also carries the fontconfig enumeration fix from mono/SkiaSharp#5210
 as `LightStudio.AvaloniaStatic` does.
 
 Skia links the Dawn library of
-[LightStudio.WebGPU](../webgpu/README.md) **159.0.0** instead of containing its own
+[LightStudio.WebGPU](../webgpu/README.md) **159.0.1** instead of containing its own
 copy. Managed code that calls `libwebgpu_dawn` and Skia therefore share one Dawn,
 and can pass `WGPUInstance`, `WGPUDevice`, `WGPUQueue` and `WGPUTexture` handles to
 each other.
@@ -24,7 +24,7 @@ each other.
 </ItemGroup>
 ```
 
-The package depends on exactly SkiaSharp 4.159.0 and LightStudio.WebGPU 159.0.0.
+The package depends on exactly SkiaSharp 4.159.0 and LightStudio.WebGPU 159.0.1.
 Browser projects do not need it: the WebAssembly library of SkiaSharp 4.159.0
 already contains Graphite on WebGPU.
 
@@ -85,11 +85,14 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e JOBS \
   -v "$PWD:/work" -w /work lightstudio-avalonia-static \
   python3 scripts/build-skiasharp-webgpu.py linux-x64
 dotnet pack package/skiasharp-webgpu/LightStudio.SkiaSharp.WebGPU.csproj -c Release \
-  -o artifacts/packages -p:SkiaSharpWebGPURuntimeIdentifiers=linux-x64
+  -o artifacts/packages -p:SkiaSharpWebGPURuntimeIdentifiers=linux-x64 \
+  --source "$PWD/artifacts/build/skiasharp-webgpu/webgpu-packages/159.0.1" \
+  --source https://api.nuget.org/v3/index.json
 ```
 
-The script downloads the pinned LightStudio.WebGPU release; `--webgpu-dir` selects an
-extracted package, such as the one in the NuGet cache, instead. `linux-arm64` needs an
+The script downloads the pinned LightStudio.WebGPU release into `webgpu-packages`, which
+is also the package source for packing. `--webgpu-dir` selects an extracted package, such
+as the one in the NuGet cache, instead. `linux-arm64` needs an
 ARM64 host. Without `SkiaSharpWebGPURuntimeIdentifiers`, packing requires both RIDs.
 `JOBS` defaults to the host's CPU count.
 

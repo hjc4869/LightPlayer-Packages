@@ -2,6 +2,6 @@
   <PropertyGroup>
     <DawnChromiumVersion>159.0.8154.113</DawnChromiumVersion>
     <DawnRevision>0538bada48babf48af3401c0a34706536fd46a3d</DawnRevision>
-    <DawnPackageVersion>159.0.0</DawnPackageVersion>
+    <DawnPackageVersion>159.0.1</DawnPackageVersion>
   </PropertyGroup>
 </Project>
