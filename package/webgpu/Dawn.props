@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <DawnChromiumVersion>156.0.8078.47</DawnChromiumVersion>
-    <DawnRevision>1da41e55bb915dd03f61028fad64a99ee1786d48</DawnRevision>
-    <DawnPackageVersion>156.0.0</DawnPackageVersion>
+    <DawnChromiumVersion>159.0.8154.113</DawnChromiumVersion>
+    <DawnRevision>0538bada48babf48af3401c0a34706536fd46a3d</DawnRevision>
+    <DawnPackageVersion>159.0.0</DawnPackageVersion>
   </PropertyGroup>
 </Project>

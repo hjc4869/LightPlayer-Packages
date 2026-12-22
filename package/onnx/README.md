@@ -1,6 +1,6 @@
 # LightStudio.Onnx
 
-ONNX Runtime 1.30.0 with the complete upstream .NET managed API, WebGPU on Linux
+ONNX Runtime 1.32.0 with the complete upstream .NET managed API, WebGPU on Linux
 and Android through the transitive `LightStudio.WebGPU` dependency, and CoreML
 on macOS and iOS. Add only `LightStudio.Onnx`;
 do not also reference
@@ -143,13 +143,13 @@ This does not mean that WebGPU or ORT Web generally lack browser threading.
 ## Sources And Licensing
 
 Native sources are pinned to ONNX Runtime commit
-`f2c39fe2f838cf35ce7da92824f5a5e3ee6e88a7`. A small CMake backport enables the
-upstream `onnxruntime_DAWN_PREBUILT_DIR` contract without changing that revision.
+`fab30a46491a40f5e4c968b80e8a59acbbb91b53`. Its `onnxruntime_DAWN_PREBUILT_DIR` option
+selects the Dawn API files from the WebGPU package.
 On macOS and iOS, Core ML builder fixes supply the `pad` input that Core ML
 requires for convolutions and pooling with `valid` padding, and store large
 generated constants such as transposed MatMul weights in the weight file.
 Other dependencies use ONNX's pinned dependency manifest. Dawn is owned and
-released independently by `LightStudio.WebGPU`. The official 1.30.0 managed assemblies are included
+released independently by `LightStudio.WebGPU`. The official 1.32.0 managed assemblies are included
 unchanged, with no Microsoft ONNX Runtime package dependency in the final NuGet.
 ONNX upstream and dependency notices are included under `licenses/`; Dawn's
 notices are in `LightStudio.WebGPU`.
@@ -159,7 +159,7 @@ download the exact `LightStudio.WebGPU` NuGet package from its
 `webgpu-v<version>` GitHub release, verify its API hashes, and compile only its
 public/generated headers and standalone proc sources using ONNX's toolchain.
 There is no source-build fallback. The default is the repository's current Dawn
-pin, `20260818.211311.0`, even when that package has not been built or published;
+pin, `159.0.0`, even when that package has not been built or published;
 publish the independent WebGPU release first or select an available version.
 
 `WEBGPU_PACKAGE_VERSION` selects the release used by native builds.
@@ -168,7 +168,7 @@ dependency and defaults to the same Dawn pin, independently of ONNX's
 `PackageVersion`. For example:
 
 ```sh
-export WEBGPU_PACKAGE_VERSION=20260818.211311.0
+export WEBGPU_PACKAGE_VERSION=159.0.0
 bash scripts/build-onnx.sh linux-x64
 dotnet pack package/onnx/LightStudio.Onnx.csproj -c Release -o artifacts/packages \
     -p:OnnxRuntimeIdentifiers=linux-x64 \
@@ -178,7 +178,7 @@ dotnet pack package/onnx/LightStudio.Onnx.csproj -c Release -o artifacts/package
 ```
 
 Collect all eight ONNX outputs for a complete package; each native build writes
-only `artifacts/onnx-<rid>`. `-p:PackageVersion=1.30.0-local.1` overrides the ONNX
+only `artifacts/onnx-<rid>`. `-p:PackageVersion=1.32.0-local.1` overrides the ONNX
 version without changing its WebGPU dependency. Local subsets are not the
 all-platform release. Standalone WebGPU consumers reference only
 `LightStudio.WebGPU`; see its package README for its independent build and

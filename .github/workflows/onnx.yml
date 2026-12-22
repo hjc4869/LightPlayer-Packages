@@ -9,7 +9,7 @@ on:
       package_version:
         description: NuGet package version
         required: true
-        default: "1.30.0"
+        default: "1.32.0"
         type: string
       webgpu_package_version:
         description: LightStudio.WebGPU GitHub release package version (defaults to the repository Dawn pin)

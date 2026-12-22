@@ -34,7 +34,7 @@ Use the [LightStudio.NativeBindings](../native-bindings/README.md) package separ
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="LightStudio.WebGPU" Version="156.0.0" />
+  <PackageReference Include="LightStudio.WebGPU" Version="159.0.0" />
 </ItemGroup>
 <PropertyGroup>
   <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -72,6 +72,7 @@ native-bindings/manifest.json
 native-bindings/profiles/<rid>/profile.json
 native-bindings/profiles/<rid>/include/webgpu/webgpu.h
 native-bindings/profiles/<rid>/include/dawn/webgpu.h
+native-bindings/profiles/<rid>/include/dawn/dawn_version.h
 native-bindings/profiles/<rid>/include/dawn/dawn_proc_table.h
 native-bindings/profiles/<rid>/configuration/build.json
 dawn-api/<rid>/include/dawn/
@@ -98,12 +99,12 @@ LightStudio.NativeBindings, as with the FFmpeg profile format; the manifest is m
 ## Building And Releases
 
 Dawn builds independently of ONNX. The repository-owned `Dawn.props` pins
-Chromium release `156.0.8078.47`'s Dawn commit
-`1da41e55bb915dd03f61028fad64a99ee1786d48`.
+Chromium release `159.0.8154.113`'s Dawn commit
+`0538bada48babf48af3401c0a34706536fd46a3d`.
 Sources are checked out from the official Dawn Git repository at
 `dawn.googlesource.com`, using the immutable commit rather than a moving
 Chromium branch. Git is required on build hosts, not on consumer machines.
-The NuGet version defaults to `156.0.0` and follows
+The NuGet version defaults to `159.0.0` and follows
 `<Chromium milestone>.<Dawn snapshot increment>.<packaging fix>` independently
 of ONNX. The milestone does not guarantee Dawn C API or ABI compatibility;
 always use the matching headers and native library. Each build writes
@@ -113,11 +114,11 @@ always use the matching headers and native library. Each build writes
 bash scripts/build-webgpu.sh linux-x64
 dotnet pack package/webgpu/LightStudio.WebGPU.csproj -c Release \
   -o artifacts/packages -p:WebGPURuntimeIdentifiers=linux-x64 \
-  -p:PackageVersion=156.0.0-local.1
+  -p:PackageVersion=159.0.0-local.1
 ```
 
 Milestone-based versions sort below the previous date-based versions in NuGet.
-Existing consumers must explicitly select `156.0.0` when migrating; automatic
+Existing consumers must explicitly select `159.0.0` when migrating; automatic
 update discovery will not treat it as newer than a date-based release.
 
 Use `scripts/webgpu-linux.Dockerfile` for release-compatible glibc requirements.

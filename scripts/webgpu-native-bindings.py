@@ -82,8 +82,8 @@ def prepare_source(args):
     (args.source / "LIGHTSTUDIO_DAWN_REVISION").write_text(pin.findtext("PropertyGroup/DawnRevision") + "\n")
     cmake = args.source / "src/dawn/CMakeLists.txt"
     source = cmake.read_text()
-    marker = 'EXTRA_PARAMETERS "--dawn-dir"\n         "${Dawn_SOURCE_DIR}"'
-    replacement = marker + '\n        "--version-file" "${Dawn_SOURCE_DIR}/LIGHTSTUDIO_DAWN_REVISION"'
+    marker = '"--dawn-dir"\n         "${Dawn_SOURCE_DIR}"'
+    replacement = marker + '\n         "--version-file"\n         "${Dawn_SOURCE_DIR}/LIGHTSTUDIO_DAWN_REVISION"'
     if replacement not in source:
         if source.count(marker) != 1:
             raise ValueError("Unrecognized Dawn version generator CMake configuration")
@@ -229,6 +229,7 @@ def stage(args):
         shutil.rmtree(include)
     for logical, source in (("webgpu/webgpu.h", dawn / "include/webgpu/webgpu.h"),
                             ("dawn/webgpu.h", generated / "dawn/webgpu.h"),
+                            ("dawn/dawn_version.h", generated / "dawn/dawn_version.h"),
                             ("dawn/dawn_proc_table.h", generated / "dawn/dawn_proc_table.h")):
         destination = include / logical
         destination.parent.mkdir(parents=True, exist_ok=True)

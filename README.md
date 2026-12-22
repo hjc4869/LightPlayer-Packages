@@ -4,7 +4,7 @@ This repository builds native, managed, and data-only NuGet packages for .NET:
 
 - [LightStudio.Ffmpeg](package/ffmpeg/README.md): FFmpeg 9.1 with decoding and desktop transcoding dependencies.
 - [LightStudio.Photos](package/photos/README.md): LibRaw 0.22.3, Little CMS 2.20 and jxrlib 1.1 for RAW photos, ICC color management and JPEG XR, with exact-build headers and NativeBindings profiles. See [Photos builds](#photos-builds) for its platform matrix and workflow.
-- [LightStudio.Onnx](package/onnx/README.md): ONNX Runtime 1.30.0 with its complete .NET managed API for eight native RIDs, WebGPU through a LightStudio.WebGPU dependency on Linux and Android, and CoreML on macOS and iOS. See the package README for release build instructions and platform limitations.
+- [LightStudio.Onnx](package/onnx/README.md): ONNX Runtime 1.32.0 with its complete .NET managed API for eight native RIDs, WebGPU through a LightStudio.WebGPU dependency on Linux and Android, and CoreML on macOS and iOS. See the package README for release build instructions and platform limitations.
 - [LightStudio.WebGPU](package/webgpu/README.md): Independently built Dawn WebGPU C API for Linux/Android (Vulkan), Windows x64/ARM64 (D3D12), and macOS/iOS ARM64 (Metal), with upstream Dawn versioning, exact-build headers, standalone dispatch sources, and NativeBindings profiles.
 - [LightStudio.sqlite-vec](package/sqlite-vec/README.md): sqlite-vec 0.1.9 shared and static native extensions for eight desktop/Android RIDs, static iOS ARM64 device/simulator extensions, and single-threaded/multithreaded browser-WASM static libraries, with bundled SQLite for Android/WASM. Windows can use the system WinSQLite engine.
 - [LightStudio.SDL3](package/sdl3/README.md): SDL 3.4.22 shared and static libraries for Android, Windows, and macOS, static iOS ARM64 device/simulator and single-threaded/multithreaded browser-WASM archives, SDL's Android Java classes, exact-build headers, and NativeBindings profiles. See [SDL3, Opus, and Zstd builds](#sdl3-opus-and-zstd-builds).
@@ -327,7 +327,7 @@ Android builds use NDK r28c and default to API 27 with 16 KB page alignment.
 macOS and iOS target 15.0. iOS builds are static only.
 
 ```sh
-export WEBGPU_PACKAGE_VERSION=20260818.211311.0
+export WEBGPU_PACKAGE_VERSION=159.0.0
 bash scripts/build-onnx.sh linux-x64
 dotnet pack package/onnx/LightStudio.Onnx.csproj -c Release -o artifacts/packages \
   -p:LightStudioWebGPUVersion="$WEBGPU_PACKAGE_VERSION" \
@@ -343,7 +343,7 @@ Tags named `onnx-v<version>` publish GitHub releases with only the ONNX package
 attached after all build jobs succeed. Manual dispatch with `publish=true` also
 publishes a release. The manual `webgpu_package_version` input selects WebGPU for
 both compilation and the exact NuGet dependency. It defaults to the current Dawn
-pin, `20260818.211311.0`, regardless of release availability. Missing releases fail
+pin, `159.0.0`, regardless of release availability. Missing releases fail
 without falling back to a source build or another version.
 
 ## WebGPU Builds
@@ -364,9 +364,9 @@ dotnet pack package/webgpu/LightStudio.WebGPU.csproj -c Release -o artifacts/pac
 Collect all nine `webgpu-<rid>` outputs for a complete WebGPU package. iOS uses
 static archives; macOS and Windows use shared libraries. Release
 Linux builds use the pinned [Ubuntu image](scripts/webgpu-linux.Dockerfile).
-The default NuGet version is Dawn's upstream `20260818.211311`, normalized to
-`20260818.211311.0`. Manual `package_version` or local `-p:PackageVersion=...`
-overrides the package version without changing the source pin. Tags named
+The default NuGet version is `159.0.0`, after the pinned Chromium milestone.
+Manual `package_version` or local `-p:PackageVersion=...` overrides the package
+version without changing the source pin. Tags named
 `webgpu-v<package-version>` publish only WebGPU; manual `publish=true` does the
 same. See the [WebGPU README](package/webgpu/README.md) for standalone NativeBindings
 use and the exported ONNX-compatible Dawn API layout.

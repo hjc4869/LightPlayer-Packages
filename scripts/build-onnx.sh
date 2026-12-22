@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET="${1:?Usage: build-onnx.sh <linux-x64|linux-arm64|android-arm64|android-x64|osx-x64|osx-arm64|ios-arm64|iossimulator-arm64>}"
-ONNX_VERSION=1.30.0
-ONNX_REVISION=f2c39fe2f838cf35ce7da92824f5a5e3ee6e88a7
+ONNX_VERSION=1.32.0
+ONNX_REVISION=fab30a46491a40f5e4c968b80e8a59acbbb91b53
 SOURCE_DIR="${ONNX_SOURCE_DIR:-$ROOT_DIR/artifacts/build/onnxruntime-src}"
 BUILD_DIR="${ONNX_BUILD_DIR:-$ROOT_DIR/artifacts/build/onnx-$TARGET}"
 PREFIX="$ROOT_DIR/artifacts/onnx-$TARGET"
@@ -83,11 +83,6 @@ if [[ "$TARGET" == linux-* || "$TARGET" == android-* ]]; then
   "${PYTHON:-python3}" "$PROFILE" fetch "$WEBGPU_PACKAGE_VERSION" "$TARGET" "$webgpu_package_dir"
   dawn_api="$webgpu_package_dir/dawn-api/$TARGET"
   cmake_args+=("onnxruntime_DAWN_PREBUILT_DIR=$dawn_api")
-  dawn_patch="$ROOT_DIR/patches/onnx-external-dawn-package.patch"
-  if ! git -C "$SOURCE_DIR" apply --reverse --check "$dawn_patch" 2>/dev/null; then
-    git -C "$SOURCE_DIR" apply --check "$dawn_patch"
-    git -C "$SOURCE_DIR" apply "$dawn_patch"
-  fi
 fi
 if [[ "$TARGET" == osx-* || "$TARGET" == ios-arm64 || "$TARGET" == iossimulator-arm64 ]]; then
   for coreml_patch in "$ROOT_DIR/patches/onnx-coreml-valid-pad.patch" "$ROOT_DIR/patches/onnx-coreml-constant-weights.patch"; do
