@@ -1,0 +1,84 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 03956e7..ae4d8f7 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -2084,6 +2084,11 @@ skia_source_set("core") {
+     ":typeface_freetype",
+   ]
+ 
++  # The C API's Dawn shim needs the WebGPU headers.
++  if (skia_use_dawn) {
++    deps += [ "//third_party/dawn" ]
++  }
++
+   # The C API's default font manager needs this target's defines and includes.
+   if (skia_enable_fontmgr_fontconfig) {
+     deps += [ ":fontmgr_fontconfig" ]
+diff --git a/third_party/dawn/BUILD.gn b/third_party/dawn/BUILD.gn
+index 953939b..820b0b9 100644
+--- a/third_party/dawn/BUILD.gn
++++ b/third_party/dawn/BUILD.gn
+@@ -132,7 +132,9 @@ group("tint") {
+ }
+ 
+ config("dawn_api_config") {
+-  if (!is_canvaskit) {
++  if (skia_dawn_is_prebuilt) {
++    include_dirs = [ skia_dawn_prebuilt_include_dir ]
++  } else if (!is_canvaskit) {
+     include_dirs = [
+       "../externals/dawn",
+       "../externals/dawn/include",
+@@ -142,7 +144,7 @@ config("dawn_api_config") {
+     # Emscripten includes its own WebGPU headers.
+     include_dirs = []
+   }
+-  if (is_win) {
++  if (is_win && !skia_dawn_is_prebuilt) {
+     ldflags = [ "/WHOLEARCHIVE:dawn_combined.lib" ]
+     libs = [
+       "onecore.lib",
+@@ -155,12 +157,14 @@ config("dawn_api_config") {
+     libs = []
+   }
+   # Browser builds use Emscripten/emdawnwebgpu, not a native Dawn library.
+-  if (!is_canvaskit) {
++  if (skia_dawn_is_prebuilt) {
++    libs += [ skia_dawn_prebuilt_library ]
++  } else if (!is_canvaskit) {
+     libs += [ "$root_out_dir/$_dawn_lib_name" ]
+   }
+ 
+   # https://dawn.googlesource.com/dawn/+/647c352f57aa8a4c2666258455158a36c0c385af/src/dawn/native/BUILD.gn#645
+-  if (is_mac || is_ios) {
++  if ((is_mac || is_ios) && !skia_dawn_is_prebuilt) {
+     frameworks = [
+       "Foundation.framework",
+       "IOSurface.framework",
+@@ -321,7 +325,7 @@ config("dawn_defines") {
+ }
+ 
+ group("dawn") {
+-  if (!is_canvaskit) {
++  if (!is_canvaskit && !skia_dawn_is_prebuilt) {
+     public_deps = [ ":dawn_cmake" ]
+   }
+ 
+diff --git a/third_party/dawn/args.gni b/third_party/dawn/args.gni
+index 755562f..363cd86 100644
+--- a/third_party/dawn/args.gni
++++ b/third_party/dawn/args.gni
+@@ -10,4 +10,13 @@ declare_args() {
+   dawn_enable_metal = is_mac || is_ios
+   dawn_enable_vulkan = is_linux || is_android
+   dawn_use_agility_sdk = false
++
++  # Link an existing Dawn library instead of building Dawn from source with CMake. Set both: the
++  # directory with the dawn/ and webgpu/ headers, and the library that was built with them.
++  skia_dawn_prebuilt_include_dir = ""
++  skia_dawn_prebuilt_library = ""
+ }
++
++skia_dawn_is_prebuilt = skia_dawn_prebuilt_library != ""
++assert(skia_dawn_is_prebuilt == (skia_dawn_prebuilt_include_dir != ""),
++       "skia_dawn_prebuilt_include_dir and skia_dawn_prebuilt_library must be set together")

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../webgpu/Dawn.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <PackageId>LightStudio.SkiaSharp.WebGPU</PackageId>
+    <Version>4.159.0</Version>
+    <Authors>LightStudio</Authors>
+    <Description>Linux libSkiaSharp for SkiaSharp 4.159.0 with Skia Graphite's Dawn (WebGPU) backend, linked to the Dawn library of LightStudio.WebGPU. Replaces the native library of SkiaSharp.NativeAssets.Linux and keeps its Ganesh and Graphite Vulkan backends.</Description>
+    <PackageTags>skiasharp;skia;graphite;webgpu;dawn;native;linux</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/hjc4869/LightPlayer-Packages</RepositoryUrl>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <SkiaSharpWebGPUArtifactsPath Condition="'$(SkiaSharpWebGPUArtifactsPath)' == ''">$(MSBuildThisFileDirectory)../../artifacts</SkiaSharpWebGPUArtifactsPath>
+    <SkiaSharpWebGPURuntimeIdentifiers Condition="'$(SkiaSharpWebGPURuntimeIdentifiers)' == ''">linux-x64;linux-arm64</SkiaSharpWebGPURuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="[4.159.0]" />
+    <PackageReference Include="LightStudio.WebGPU" Version="[$(DawnPackageVersion)]" />
+    <None Include="build/LightStudio.SkiaSharp.WebGPU.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="README.md;THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+    <_SkiaSharpWebGPURid Include="$(SkiaSharpWebGPURuntimeIdentifiers)">
+      <Root>$(SkiaSharpWebGPUArtifactsPath)/skiasharp-webgpu-%(Identity)/</Root>
+    </_SkiaSharpWebGPURid>
+  </ItemGroup>
+
+  <Target Name="CollectSkiaSharpWebGPUFiles" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_RequiredSkiaSharpWebGPUFile Include="%(_SkiaSharpWebGPURid.Root)libSkiaSharp.so;%(_SkiaSharpWebGPURid.Root)build-info.json;%(_SkiaSharpWebGPURid.Root)skia-args.gn;%(_SkiaSharpWebGPURid.Root)licenses/skiasharp/LICENSE.txt;%(_SkiaSharpWebGPURid.Root)licenses/skiasharp/External-Dependency-Info.txt;%(_SkiaSharpWebGPURid.Root)licenses/dawn/LICENSE;%(_SkiaSharpWebGPURid.Root)licenses/toolchain/GCC-copyright.txt" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_RequiredSkiaSharpWebGPUFile.Identity)')" Text="Incomplete LightStudio.SkiaSharp.WebGPU package: missing %(_RequiredSkiaSharpWebGPUFile.Identity). Build it with scripts/build-skiasharp-webgpu.py, or select the built RIDs with SkiaSharpWebGPURuntimeIdentifiers." />
+    <Error Condition="!$([System.IO.File]::ReadAllText('%(_SkiaSharpWebGPURid.Root)build-info.json').Contains('&quot;webgpu_package&quot;: &quot;$(DawnPackageVersion)&quot;'))" Text="%(_SkiaSharpWebGPURid.Root)libSkiaSharp.so was not built with LightStudio.WebGPU $(DawnPackageVersion). Rebuild it with scripts/build-skiasharp-webgpu.py." />
+    <ItemGroup>
+      <None Include="%(_SkiaSharpWebGPURid.Root)libSkiaSharp.so" Pack="true" PackagePath="runtimes/%(_SkiaSharpWebGPURid.Identity)/native/" />
+      <None Include="%(_SkiaSharpWebGPURid.Root)build-info.json;%(_SkiaSharpWebGPURid.Root)skia-args.gn" Pack="true" PackagePath="build-info/%(_SkiaSharpWebGPURid.Identity)/" />
+      <None Include="%(_SkiaSharpWebGPURid.Root)licenses/**/*" Pack="true" PackagePath="licenses/%(_SkiaSharpWebGPURid.Identity)/" />
+    </ItemGroup>
+  </Target>
+</Project>

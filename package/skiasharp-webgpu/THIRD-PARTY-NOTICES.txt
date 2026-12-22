@@ -1,0 +1,7 @@
+This package includes native libraries under their respective upstream licenses.
+Full notices collected from each source and its dependencies are included under
+licenses/<rid>/. System libraries are not redistributed.
+
+SkiaSharp 4.159.0 and Skia: https://github.com/mono/SkiaSharp
+Dawn headers, from LightStudio.WebGPU: https://dawn.googlesource.com/dawn
+GCC runtime libraries (libstdc++, libgcc), linked statically: https://gcc.gnu.org

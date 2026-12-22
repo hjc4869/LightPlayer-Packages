@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    SkiaSharp.NativeAssets.Linux has a libSkiaSharp.so for the same RIDs. The SDK derives the copied files, the
+    deps.json and the publish output from these two item lists, so choosing one library here covers all of them.
+    NativeCopyLocalItems has each package's best match for the project's RID; RuntimeTargetsCopyLocalItems has the
+    runtimes/<rid>/native files of a portable build.
+  -->
+  <Target Name="SelectSkiaSharpWebGPULibrary" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_SkiaSharpWebGPULibrary Include="@(NativeCopyLocalItems)" Condition="'%(NativeCopyLocalItems.NuGetPackageId)' == 'LightStudio.SkiaSharp.WebGPU'" />
+      <_SkiaSharpWebGPULibrary Include="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' == 'LightStudio.SkiaSharp.WebGPU'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_SkiaSharpWebGPUPaths>;@(_SkiaSharpWebGPULibrary->'%(PathInPackage)');</_SkiaSharpWebGPUPaths>
+    </PropertyGroup>
+    <ItemGroup Condition="'@(_SkiaSharpWebGPULibrary)' != ''">
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(NativeCopyLocalItems.NuGetPackageId)' != 'LightStudio.SkiaSharp.WebGPU' and $(_SkiaSharpWebGPUPaths.Contains(';%(NativeCopyLocalItems.PathInPackage);'))" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' != 'LightStudio.SkiaSharp.WebGPU' and $(_SkiaSharpWebGPUPaths.Contains(';%(RuntimeTargetsCopyLocalItems.PathInPackage);'))" />
+    </ItemGroup>
+    <!-- NuGet falls back from linux-musl-x64 to this package's glibc linux-x64 library; keep the other package's exact match. -->
+    <ItemGroup>
+      <_SkiaSharpExactLibrary Include="@(NativeCopyLocalItems)" Condition="'%(NativeCopyLocalItems.NuGetPackageId)' != 'LightStudio.SkiaSharp.WebGPU' and '%(NativeCopyLocalItems.Filename)%(NativeCopyLocalItems.Extension)' == 'libSkiaSharp.so'" />
+      <NativeCopyLocalItems Remove="@(_SkiaSharpWebGPULibrary)" Condition="'@(_SkiaSharpExactLibrary)' != ''" />
+    </ItemGroup>
+  </Target>
+</Project>
