@@ -205,7 +205,7 @@
     <ItemGroup>
       <_NativeBindingsNdkStub Include="@(_NativeBindingsUniqueSystemLibrary->'$(_NativeBindingsNdkStubDirectory)lib%(Identity).so')" />
     </ItemGroup>
-    <Error Condition="!Exists('%(_NativeBindingsNdkStub.Identity)')" Text="Missing Android NDK stub library '%(_NativeBindingsNdkStub.Identity)'." />
+    <Error Condition="'@(_NativeBindingsNdkStub)' != '' and !Exists('%(_NativeBindingsNdkStub.Identity)')" Text="Missing Android NDK stub library '%(_NativeBindingsNdkStub.Identity)'." />
 
     <ItemGroup>
       <NativeLibrary Include="@(_NativeBindingsLinkInput)" />
