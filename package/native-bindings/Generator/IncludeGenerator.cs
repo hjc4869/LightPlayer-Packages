@@ -20,6 +20,7 @@ public sealed class IncludeGenerator : IIncrementalGenerator
 {
     private const string AttributeName = "LightStudio.NativeBindings.IncludeAttribute";
     private const string VariadicAttributeName = "LightStudio.NativeBindings.VariadicAttribute";
+    private const string SetLastErrorAttributeName = "LightStudio.NativeBindings.SetLastErrorAttribute";
     private const string InteropServices = "global::System.Runtime.InteropServices.";
     private const string CompilerServices = "global::System.Runtime.CompilerServices.";
     private static readonly DiagnosticDescriptor InvalidBinding = new("NB2001", "Invalid native binding",
@@ -65,20 +66,28 @@ public sealed class IncludeGenerator : IIncrementalGenerator
                     /// <summary>Name of the generated method; the function's name when null.</summary>
                     public string? Name { get; set; }
                 }
+
+                /// <summary>
+                /// Declares C functions, from headers the annotated type includes, that report errors through the system's last error:
+                /// <c>GetLastError</c> on Windows and <c>errno</c> elsewhere. Their generated methods save it for
+                /// <see cref="global::System.Runtime.InteropServices.Marshal.GetLastPInvokeError"/>.
+                /// </summary>
+                [global::Microsoft.CodeAnalysis.Embedded]
+                [global::System.AttributeUsage(global::System.AttributeTargets.Class | global::System.AttributeTargets.Struct, AllowMultiple = true, Inherited = false)]
+                internal sealed class SetLastErrorAttribute : global::System.Attribute
+                {
+                    public SetLastErrorAttribute(params string[] functions) { Functions = functions; }
+                    /// <summary>The C functions; a variadic function's declaration covers all its <see cref="VariadicAttribute"/> calls.</summary>
+                    public string[] Functions { get; }
+                }
             }
             """, Encoding.UTF8)));
 
         var targets = context.SyntaxProvider.ForAttributeWithMetadataName(AttributeName,
             static (node, _) => node is TypeDeclarationSyntax,
             static (syntax, _) => Target.Create((INamedTypeSymbol)syntax.TargetSymbol)).Collect();
-        var unincluded = context.SyntaxProvider.ForAttributeWithMetadataName(VariadicAttributeName,
-            static (node, _) => node is TypeDeclarationSyntax,
-            static (syntax, _) => syntax.TargetSymbol.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == AttributeName)
-                ? null
-                : new Unincluded(syntax.TargetSymbol.ToDisplayString(), LocationInfo.From(syntax.TargetSymbol.Locations.FirstOrDefault())))
-            .Where(static type => type is not null);
-        context.RegisterSourceOutput(unincluded, static (output, type) =>
-            Error(output, type!.Location, $"Variadic on {type.Name} requires an Include of the header that declares the function on the same type."));
+        RequireInclude(context, VariadicAttributeName, "Variadic");
+        RequireInclude(context, SetLastErrorAttributeName, "SetLastError");
         var manifest = context.AdditionalTextsProvider
             .Where(static file => file.Path.EndsWith(".nativebindings.xml", StringComparison.Ordinal))
             .Select(static (file, cancellation) => file.GetText(cancellation)?.ToString() ?? "")
@@ -104,6 +113,19 @@ public sealed class IncludeGenerator : IIncrementalGenerator
             if (targetList.Length != 0)
                 EmitTargets(output, targetList, catalog, runtime, emitImports);
         });
+    }
+
+    // Reports function declarations on a type without includes, which generates no functions.
+    private static void RequireInclude(IncrementalGeneratorInitializationContext context, string attributeName, string displayName)
+    {
+        var unincluded = context.SyntaxProvider.ForAttributeWithMetadataName(attributeName,
+            static (node, _) => node is TypeDeclarationSyntax,
+            (syntax, _) => syntax.TargetSymbol.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == AttributeName)
+                ? null
+                : new Unincluded(displayName, syntax.TargetSymbol.ToDisplayString(), LocationInfo.From(syntax.TargetSymbol.Locations.FirstOrDefault())))
+            .Where(static type => type is not null);
+        context.RegisterSourceOutput(unincluded, static (output, type) =>
+            Error(output, type!.Location, $"{type.Attribute} on {type.Name} requires an Include of the header that declares the function on the same type."));
     }
 
     private static EquatableArray<string> ReferencedTypes(Manifest manifest, Compilation compilation)
@@ -197,6 +219,9 @@ public sealed class IncludeGenerator : IIncrementalGenerator
                 matched.Add(declaration);
                 Error(output, declaration.Location, declaration.Error!);
             }
+            foreach (var declaration in target.LastErrors.Where(declaration => declaration.Error is not null))
+                Error(output, declaration.Location, declaration.Error!);
+            var lastErrors = new HashSet<string>(target.LastErrors.SelectMany(declaration => declaration.Functions), StringComparer.Ordinal);
             var source = new StringBuilder("#nullable enable\nusing ").Append(manifest.TypeNamespace).AppendLine(";");
             if (target.Namespace.Length != 0)
                 source.Append("namespace ").Append(target.Namespace).AppendLine(" {");
@@ -252,7 +277,8 @@ public sealed class IncludeGenerator : IIncrementalGenerator
                                             : $"Variadic {variadic.Display}: {(string)call.Attribute("error")!}");
                                     continue;
                                 }
-                                var (import, key, overload) = RenderVariadic(member, call, variadic.Name, access, include.ImportName, emitImports);
+                                var (import, key, overload) = RenderVariadic(member, call, variadic.Name, access, include.ImportName,
+                                    lastErrors.Contains(name), emitImports);
                                 // Calls whose imports take the same parameters share them, as do overloads renamed with Name.
                                 if (members.TryGetValue(import.Key, out var shared) && shared != import.Text)
                                 {
@@ -277,7 +303,7 @@ public sealed class IncludeGenerator : IIncrementalGenerator
                         }
                         var declaration = member.Name == "constant"
                             ? $"{access} const {(string)member.Attribute("type")!} @{name} = {(string)member.Attribute("value")!};"
-                            : RenderFunction(member, access, include.ImportName, emitImports);
+                            : RenderFunction(member, access, include.ImportName, lastErrors.Contains(name), emitImports);
                         if (members.TryGetValue(name, out var previous) && previous != declaration)
                         {
                             Error(output, target.Location, $"Conflicting native declarations for {name} in {target.DisplayName}.{group.Key}");
@@ -298,18 +324,35 @@ public sealed class IncludeGenerator : IIncrementalGenerator
                     source.AppendLine("}");
             }
 
-            foreach (var variadic in target.Variadics.Where(variadic => !matched.Contains(variadic)))
+            // The function's manifest entry in the type's includes, or the reason they have none.
+            (XElement? Function, string Reason) Find(string function)
             {
                 var declared = target.Includes.Where(include => include.Macros is null)
                     .Select(include => headers.TryGetValue(HeaderKey(include.Header, null), out var header) ? header : null)
                     .SelectMany(header => header?.Elements() ?? Enumerable.Empty<XElement>())
-                    .Where(element => (string?)element.Attribute("name") == variadic.Function).ToArray();
+                    .Where(element => (string?)element.Attribute("name") == function).ToArray();
                 var excluded = declared.FirstOrDefault(element => element.Name == "excluded" && (string?)element.Attribute("kind") == "function");
-                Error(output, variadic.Location, $"Variadic {variadic.Display}: " + (declared.Any(element => element.Name == "function")
-                    ? $"{variadic.Function} is not a variadic function."
-                    : excluded is not null
-                        ? $"{variadic.Function} is unavailable: {(string)excluded.Attribute("reason")!}"
-                        : $"{variadic.Function} is not declared by the headers {target.DisplayName} includes."));
+                return (declared.FirstOrDefault(element => element.Name == "function"), excluded is not null
+                    ? $"{function} is unavailable: {(string)excluded.Attribute("reason")!}"
+                    : $"{function} is not declared by the headers {target.DisplayName} includes.");
+            }
+
+            foreach (var variadic in target.Variadics.Where(variadic => !matched.Contains(variadic)))
+            {
+                var (function, reason) = Find(variadic.Function);
+                Error(output, variadic.Location, $"Variadic {variadic.Display}: " +
+                    (function is not null ? $"{variadic.Function} is not a variadic function." : reason));
+            }
+            foreach (var declaration in target.LastErrors)
+            {
+                foreach (var name in declaration.Functions.Distinct(StringComparer.Ordinal))
+                {
+                    var (function, reason) = Find(name);
+                    if (function is null)
+                        Error(output, declaration.Location, $"SetLastError {name}: {reason}");
+                    else if ((bool?)function.Attribute("variadic") == true && !target.Variadics.Any(variadic => variadic.Function == name))
+                        Error(output, declaration.Location, $"SetLastError {name}: {name} is a variadic function without [Variadic] declarations on {target.DisplayName}.");
+                }
             }
 
             foreach (var _ in target.Hierarchy)
@@ -320,16 +363,15 @@ public sealed class IncludeGenerator : IIncrementalGenerator
         }
     }
 
-    private static string RenderFunction(XElement member, string access, string? importName, bool emitImports)
+    private static string RenderFunction(XElement member, string access, string? importName, bool setLastError, bool emitImports)
     {
         var name = (string)member.Attribute("name")!;
         var module = importName ?? (string)member.Attribute("module")!;
         var convention = (string?)member.Attribute("callingConvention") ?? "Cdecl";
-        var parameters = member.Elements("parameter").Select(parameter => (Name: (string)parameter.Attribute("name")!,
-            Type: (string)parameter.Attribute("type")!, String: (bool?)parameter.Attribute("string") == true)).ToArray();
+        var parameters = member.Elements("parameter").Select(Parameter.From).ToArray();
         var returnType = (string)member.Attribute("return")!;
         var stringReturn = (bool?)member.Attribute("stringReturn") == true;
-        var wrapper = stringReturn || parameters.Any(parameter => parameter.String);
+        var wrapper = setLastError || stringReturn || parameters.Any(parameter => parameter.String);
         var nativeName = wrapper ? "__native_" + name : name;
         var signature = string.Join(", ", parameters.Select(parameter => $"{parameter.Type} @{parameter.Name}"));
         var declaration = emitImports
@@ -341,35 +383,62 @@ public sealed class IncludeGenerator : IIncrementalGenerator
         if (!wrapper)
             return declaration;
 
+        return declaration + "\n" + RenderWrapper(access, name, parameters, returnType, stringReturn, setLastError,
+            $"@{nativeName}(" + string.Join(", ", parameters.Select(parameter => parameter.Argument)) + ")");
+    }
+
+    // The method that calls an import: it converts strings, and saves the system's last error when declared. The error is
+    // captured right after the native call and published after the cleanup, as LibraryImport does, instead of through
+    // DllImport.SetLastError, which throws in assemblies with DisableRuntimeMarshalling. The locals' prefix keeps them
+    // apart from the parameter names of C library headers, such as __result.
+    private static string RenderWrapper(string access, string method, Parameter[] parameters, string returnType, bool stringReturn, bool setLastError,
+        string invocation, string setup = "", string stores = "")
+    {
+        var managedReturn = stringReturn ? "string?" : returnType;
         var strings = parameters.Where(parameter => parameter.String).ToArray();
-        var managedSignature = string.Join(", ", parameters.Select(parameter => $"{(parameter.String ? "string?" : parameter.Type)} @{parameter.Name}"));
-        var call = $"@{nativeName}(" + string.Join(", ", parameters.Select(parameter => parameter.String
-            ? $"(byte*)__utf8_{parameter.Name}" : $"@{parameter.Name}")) + ")";
-        var result = stringReturn ? $"return {InteropServices}Marshal.PtrToStringUTF8((nint){call});" :
-            returnType == "void" ? call + ";" : "return " + call + ";";
         var body = new StringBuilder();
-        body.Append(declaration).Append('\n').Append(access).Append(" static unsafe ").Append(stringReturn ? "string?" : returnType)
-            .Append(" @").Append(name).Append('(').Append(managedSignature).Append(")\n{\n");
-        if (strings.Length == 0)
-            return body.Append(result).Append("\n}").ToString();
-        body.Append(string.Join("\n", strings.Select(parameter => $"nint __utf8_{parameter.Name} = 0;"))).Append("\ntry\n{\n");
+        body.Append(access).Append(" static unsafe ").Append(managedReturn).Append(" @").Append(method).Append('(')
+            .Append(string.Join(", ", parameters.Select(parameter => $"{parameter.ManagedType} @{parameter.Name}"))).Append(")\n{\n").Append(setup);
         foreach (var parameter in strings)
-            body.Append($"__utf8_{parameter.Name} = {InteropServices}Marshal.StringToCoTaskMemUTF8(@{parameter.Name});\n");
-        body.Append(result).Append("\n}\nfinally\n{\n");
+            body.Append($"nint {parameter.Utf8} = 0;\n");
+        if (setLastError)
+            body.Append("int __nb_error;\n").Append(returnType == "void" ? "" : managedReturn + " __nb_result;\n");
+        if (strings.Length != 0)
+            body.Append("try\n{\n");
         foreach (var parameter in strings)
-            body.Append($"{InteropServices}Marshal.FreeCoTaskMem(__utf8_{parameter.Name});\n");
-        return body.Append("}\n}").ToString();
+            body.Append($"{parameter.Utf8} = {InteropServices}Marshal.StringToCoTaskMemUTF8(@{parameter.Name});\n");
+        body.Append(stores);
+        if (setLastError)
+        {
+            body.Append($"{InteropServices}Marshal.SetLastSystemError(0);\n")
+                .Append(stringReturn ? $"{returnType} __nb_text = " : returnType == "void" ? "" : "__nb_result = ").Append(invocation).Append(";\n")
+                .Append($"__nb_error = {InteropServices}Marshal.GetLastSystemError();\n");
+            if (stringReturn)
+                body.Append($"__nb_result = {InteropServices}Marshal.PtrToStringUTF8((nint)__nb_text);\n");
+        }
+        else
+            body.Append(stringReturn ? $"return {InteropServices}Marshal.PtrToStringUTF8((nint){invocation});\n" :
+                returnType == "void" ? invocation + ";\n" : "return " + invocation + ";\n");
+        if (strings.Length != 0)
+        {
+            body.Append("}\nfinally\n{\n");
+            foreach (var parameter in strings)
+                body.Append($"{InteropServices}Marshal.FreeCoTaskMem({parameter.Utf8});\n");
+            body.Append("}\n");
+        }
+        if (setLastError)
+            body.Append($"{InteropServices}Marshal.SetLastPInvokeError(__nb_error);\n").Append(returnType == "void" ? "" : "return __nb_result;\n");
+        return body.Append('}').ToString();
     }
 
     // A wrapper with the declared signature converts its arguments to the slots of a private import whose parameters
     // reproduce the target's variadic calling convention, as lowered by the parser.
     private static ((string Key, string Text) Import, string Key, string Text) RenderVariadic(XElement function, XElement call, string method, string access,
-        string? importName, bool emitImports)
+        string? importName, bool setLastError, bool emitImports)
     {
         var name = (string)function.Attribute("name")!;
         var module = importName ?? (string)function.Attribute("module")!;
-        var parameters = function.Elements("parameter").Concat(call.Elements("argument")).Select(parameter => (Name: (string)parameter.Attribute("name")!,
-            Type: (string)parameter.Attribute("type")!, String: (bool?)parameter.Attribute("string") == true)).ToArray();
+        var parameters = function.Elements("parameter").Concat(call.Elements("argument")).Select(Parameter.From).ToArray();
         var lookup = parameters.ToDictionary(parameter => parameter.Name, StringComparer.Ordinal);
         var returnType = (string)function.Attribute("return")!;
         var stringReturn = (bool?)function.Attribute("stringReturn") == true;
@@ -382,9 +451,6 @@ public sealed class IncludeGenerator : IIncrementalGenerator
                 $"private static unsafe extern {returnType} @{import}({importSignature});"
             : $"private static unsafe {returnType} @{import}({importSignature}) => " +
                 "throw new global::System.PlatformNotSupportedException(\"Native imports are not available in this build configuration.\");";
-        var body = new StringBuilder();
-        body.Append(access).Append(" static unsafe ").Append(stringReturn ? "string?" : returnType).Append(" @").Append(method).Append('(')
-            .Append(string.Join(", ", parameters.Select(parameter => $"{(parameter.String ? "string?" : parameter.Type)} @{parameter.Name}"))).Append(")\n{\n");
 
         string Value(XElement slot)
         {
@@ -392,7 +458,7 @@ public sealed class IncludeGenerator : IIncrementalGenerator
             if ((bool?)slot.Attribute("pad") == true)
                 return "default";
             var parameter = lookup[(string)slot.Attribute("value")!];
-            var value = parameter.String ? $"(byte*)__utf8_{parameter.Name}" : "@" + parameter.Name;
+            var value = parameter.Argument;
             var actual = parameter.String ? "byte*" : parameter.Type;
             var via = (string?)slot.Attribute("via");
             if (via is not null)
@@ -407,30 +473,13 @@ public sealed class IncludeGenerator : IIncrementalGenerator
         }
 
         var buffer = slots.FirstOrDefault(slot => slot.Attribute("buffer") is not null);
-        if (buffer is not null)
-            body.Append($"byte* __buffer = stackalloc byte[{(long)buffer.Attribute("buffer")! + 8}];\n" +
-                "__buffer = (byte*)(((nuint)__buffer + 7) & ~(nuint)7);\n");
-        var strings = parameters.Where(parameter => parameter.String).ToArray();
-        foreach (var parameter in strings)
-            body.Append($"nint __utf8_{parameter.Name} = 0;\n");
-        if (strings.Length != 0)
-            body.Append("try\n{\n");
-        foreach (var parameter in strings)
-            body.Append($"__utf8_{parameter.Name} = {InteropServices}Marshal.StringToCoTaskMemUTF8(@{parameter.Name});\n");
-        foreach (var store in buffer?.Elements("store") ?? Enumerable.Empty<XElement>())
-            body.Append($"*({(string)store.Attribute("type")!}*)(__buffer + {(string)store.Attribute("offset")!}) = {Value(store)};\n");
+        var setup = buffer is null ? "" : $"byte* __buffer = stackalloc byte[{(long)buffer.Attribute("buffer")! + 8}];\n" +
+            "__buffer = (byte*)(((nuint)__buffer + 7) & ~(nuint)7);\n";
+        var stores = string.Concat((buffer?.Elements("store") ?? Enumerable.Empty<XElement>()).Select(store =>
+            $"*({(string)store.Attribute("type")!}*)(__buffer + {(string)store.Attribute("offset")!}) = {Value(store)};\n"));
         var invocation = $"@{import}(" + string.Join(", ", slots.Select(slot => slot == buffer ? "__buffer" : Value(slot))) + ")";
-        body.Append(stringReturn ? $"return {InteropServices}Marshal.PtrToStringUTF8((nint){invocation});\n" :
-            returnType == "void" ? invocation + ";\n" : "return " + invocation + ";\n");
-        if (strings.Length != 0)
-        {
-            body.Append("}\nfinally\n{\n");
-            foreach (var parameter in strings)
-                body.Append($"{InteropServices}Marshal.FreeCoTaskMem(__utf8_{parameter.Name});\n");
-            body.Append("}\n");
-        }
-        body.Append('}');
-        return ((import, declaration), method + "(" + string.Join(", ", parameters.Select(parameter => parameter.String ? "string?" : parameter.Type)) + ")", body.ToString());
+        return ((import, declaration), method + "(" + string.Join(", ", parameters.Select(parameter => parameter.ManagedType)) + ")",
+            RenderWrapper(access, method, parameters, returnType, stringReturn, setLastError, invocation, setup, stores));
     }
 
     private static string RenderType(XElement type)
@@ -511,13 +560,29 @@ public sealed class IncludeGenerator : IIncrementalGenerator
 
     private sealed record Include(string Header, string? Class, int Access, string? ImportName, string? Macros);
 
+    /// <summary>A parameter of a generated method. A string is passed to the import as the UTF-8 copy the method makes.</summary>
+    private sealed record Parameter(string Name, string Type, bool String)
+    {
+        public string ManagedType => String ? "string?" : Type;
+
+        public string Utf8 => "__utf8_" + Name;
+
+        public string Argument => String ? $"(byte*){Utf8}" : "@" + Name;
+
+        public static Parameter From(XElement element) => new((string)element.Attribute("name")!, (string)element.Attribute("type")!,
+            (bool?)element.Attribute("string") == true);
+    }
+
     /// <summary>A <c>[Variadic]</c> declaration: <see cref="Arguments"/> identifies the call in the manifest.</summary>
     private sealed record VariadicDeclaration(string Function, string Arguments, string Name, LocationInfo? Location, string? Error)
     {
         public string Display => Function + "(" + Arguments + ")";
     }
 
-    private sealed record Unincluded(string Name, LocationInfo? Location);
+    /// <summary>A <c>[SetLastError]</c> declaration of the functions whose methods save the system's last error.</summary>
+    private sealed record LastErrorDeclaration(EquatableArray<string> Functions, LocationInfo? Location, string? Error);
+
+    private sealed record Unincluded(string Attribute, string Name, LocationInfo? Location);
 
     private sealed record LocationInfo(string Path, TextSpan Span, LinePositionSpan Lines)
     {
@@ -529,7 +594,7 @@ public sealed class IncludeGenerator : IIncrementalGenerator
     }
 
     private sealed record Target(string DisplayName, string Namespace, EquatableArray<string> Hierarchy, EquatableArray<Include> Includes,
-        EquatableArray<VariadicDeclaration> Variadics, LocationInfo? Location, string? Error)
+        EquatableArray<VariadicDeclaration> Variadics, EquatableArray<LastErrorDeclaration> LastErrors, LocationInfo? Location, string? Error)
     {
         public static Target Create(INamedTypeSymbol symbol)
         {
@@ -566,11 +631,21 @@ public sealed class IncludeGenerator : IIncrementalGenerator
                 return new VariadicDeclaration(function ?? "", string.Join(", ", arguments), name ?? function ?? "",
                     LocationInfo.From(attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()) ?? location, error);
             }).ToImmutableArray();
+            var lastErrors = symbol.GetAttributes().Where(attribute => attribute.AttributeClass?.ToDisplayString() == SetLastErrorAttributeName).Select(attribute =>
+            {
+                var functions = attribute.ConstructorArguments.FirstOrDefault() is { Kind: TypedConstantKind.Array, IsNull: false } array
+                    ? array.Values.Select(item => item.Value as string).ToArray()
+                    : new string?[0];
+                return new LastErrorDeclaration(new EquatableArray<string>(functions.Where(function => !string.IsNullOrEmpty(function)).Select(function => function!).ToImmutableArray()),
+                    LocationInfo.From(attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()) ?? location,
+                    functions.Length == 0 || functions.Any(string.IsNullOrEmpty) ? "SetLastError requires the names of C functions." : null);
+            }).ToImmutableArray();
             var declarations = hierarchy.Select(type => AccessModifier(type.DeclaredAccessibility) + (type.IsStatic ? " static" : "") +
                 (type.IsReadOnly ? " readonly" : "") + " partial " + (type.IsRecord ? "record " : "") +
                 (type.TypeKind == TypeKind.Struct ? "struct @" : "class @") + type.Name).ToImmutableArray();
             return new Target(symbol.ToDisplayString(), symbol.ContainingNamespace.IsGlobalNamespace ? "" : symbol.ContainingNamespace.ToDisplayString(),
-                new EquatableArray<string>(declarations), new EquatableArray<Include>(includes), new EquatableArray<VariadicDeclaration>(variadics), location, error);
+                new EquatableArray<string>(declarations), new EquatableArray<Include>(includes), new EquatableArray<VariadicDeclaration>(variadics),
+                new EquatableArray<LastErrorDeclaration>(lastErrors), location, error);
         }
 
         private static string AccessModifier(Accessibility accessibility) => accessibility switch

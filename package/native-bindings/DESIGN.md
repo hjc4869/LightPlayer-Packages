@@ -70,6 +70,16 @@ public static partial class Log;
 
 Argument types are C parameter declarations, optionally named, parsed by the target compiler in the header's translation unit as the parameters of a synthesized prototype, so their widths, typedefs, and records are those of the selected ABI rather than of a C# spelling. The generated method's parameters keep the declared types, the call applies C's default argument promotions to them, and the method overloads the function's other declared calls unless `Name` is set. A declaration that matches no variadic function of the type's includes, uses an unsupported type, or cannot be lowered for the target is a diagnostic at the attribute.
 
+`[SetLastError]` names the functions whose contract reports errors through the system's last error:
+
+```csharp
+[Include("example/device.h", Access = BindingFlags.Public)]
+[SetLastError("example_open", "example_close")]
+public static partial class Device;
+```
+
+The declaration is explicit because no input implies it: C headers, their compiler attributes, and export tables do not distinguish these functions, and saving the error of every call would present unrelated values as results and add their cost to every import. It belongs to the type rather than to one include, since a function often reaches a class through several headers. It changes only the generated method, so the generator reads it and the manifest does not record it. A name without a generated function is a diagnostic at the attribute.
+
 Repeated includes are merged by declaration identity within each destination. Conflicting native definitions, access settings, library decisions, or user-declared members are diagnostics. C# keywords are escaped without changing the native entry point. Generated hint names derive from the annotated type names, not source order or absolute paths.
 
 ### Selection semantics
@@ -250,7 +260,9 @@ Record layout correctness does not prove aggregate **calling ABI** correctness. 
 
 ### Functions and callbacks
 
-Emit exact entry-point names, target calling conventions, blittable parameter/return types, and pointer depth. Functions with `const char*` parameters or results additionally get wrappers that convert .NET strings to and from NUL-terminated UTF-8 around the raw import; returned strings are copied and never freed. Do not add bool marshaling, array ownership, or `SetLastError` behavior without an API-specific contract. Library error returns are not automatically OS last-error values.
+Emit exact entry-point names, target calling conventions, blittable parameter/return types, and pointer depth. Functions with `const char*` parameters or results additionally get wrappers that convert .NET strings to and from NUL-terminated UTF-8 around the raw import; returned strings are copied and never freed. Do not add bool marshaling, array ownership, or last-error behavior without an API-specific contract. Library error returns are not automatically OS last-error values.
+
+A `[SetLastError]` declaration is that contract. The method clears the system error, calls the blittable import, captures the error before any other work, and publishes it as the last P/Invoke error after releasing converted strings. This is the sequence `LibraryImport` generates; `DllImport.SetLastError` is not used, since the runtime rejects it in assemblies with `DisableRuntimeMarshalling`.
 
 Callbacks use typed `delegate* unmanaged[...]` signatures when supported. Managed callback implementations use AOT-compatible unmanaged entry points, explicit state handles, and documented lifetime requirements. Exceptions cannot unwind through native frames. Caller-owned buffers and callback state must remain alive until native callbacks are finished, including cancellation and close races.
 

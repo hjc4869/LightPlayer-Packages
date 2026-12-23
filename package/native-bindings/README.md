@@ -51,7 +51,7 @@ public static unsafe partial class Zlib;
 internal static partial class Errors;
 ```
 
-`IncludeAttribute` and `VariadicAttribute` are generated into each enabled project. Their arguments must be literals.
+`IncludeAttribute`, `VariadicAttribute`, and `SetLastErrorAttribute` are generated into each enabled project. The arguments of `[Include]` and `[Variadic]` must be literals.
 
 | Argument | Behavior |
 | --- | --- |
@@ -99,13 +99,39 @@ Each declaration generates a method with the function's fixed parameters followe
 
 A declaration whose function is not a variadic function of the type's headers, whose types do not parse or are unsupported, or whose method conflicts with another member is an `NB2001` error at the attribute. Variadic functions without declarations are excluded.
 
+### Last errors
+
+C headers do not state which functions report errors through the system's last error, so `[SetLastError]` declares them by name on a type including their headers:
+
+```csharp
+[Include("example/device.h", Access = BindingFlags.Public)]
+[Variadic("example_control", "int value")]
+[SetLastError("example_open", "example_control")]
+public static unsafe partial class Device;
+```
+
+```csharp
+var device = Device.example_open(path);
+if (device < 0)
+    throw new Win32Exception(Marshal.GetLastPInvokeError());
+```
+
+The methods of a declared function clear the system's last error, call the function, and save the error it leaves for `Marshal.GetLastPInvokeError()`, like `LibraryImport` with `SetLastError = true`. This also works in assemblies with `DisableRuntimeMarshalling`.
+
+- The last error is `GetLastError` on Windows and `errno` elsewhere. The `errno` of the C runtime is not captured on Windows.
+- The saved error is meaningful only when the function's own result reports a failure that its documentation ties to the last error. Read it before anything else: other calls, including .NET's own, replace it.
+- A declaration applies in every class that receives the function from the type's includes, and to every `[Variadic]` call of a variadic function. Methods of other functions leave the saved error unchanged.
+- The raw import of a function that is not variadic is named `__native_<name>` and does not save the error.
+
+A name that is not a function generated from the type's headers for the target is an `NB2001` error at the attribute. Declare functions that only some targets provide under conditional compilation.
+
 ### Restore
 
 NuGet restore evaluates each project before the package's build files are available to it, and without the selection that referencing projects pass. Conditions on `PackageReference` and `ProjectReference` items must therefore use properties that restore sees, such as `RuntimeIdentifier`, `TargetFramework`, or the build host's operating system, never `NativeBindingsRuntime` or other properties that the package or a policy computes. A binding owner that uses a native package for some selections references it whenever restore cannot exclude them, or reads the package from `$(NuGetPackageRoot)` when another project of the build restores it.
 
 ## What is generated
 
-- **Functions** declared in headers that belong to the selected libraries, with external linkage and a providing library. Each becomes a `DllImport` with the native entry point and calling convention; a function exported by several selected libraries is an error. Functions with `const char*` parameters or results also get a wrapper that converts .NET strings to and from UTF-8; the raw import is then named `__native_<name>`. Variadic functions get a method for each [declared argument list](#variadic-functions).
+- **Functions** declared in headers that belong to the selected libraries, with external linkage and a providing library. Each becomes a `DllImport` with the native entry point and calling convention; a function exported by several selected libraries is an error. Functions with `const char*` parameters or results also get a wrapper that converts .NET strings to and from UTF-8; the raw import is then named `__native_<name>`. Variadic functions get a method for each [declared argument list](#variadic-functions), and functions declared with `[SetLastError]` save the [last error](#last-errors).
 - **Constants** from enum members and from object-like macros that evaluate to an integer, floating-point, or string constant in the target compiler. The enumerators of an enum without a name or typedef are `int` when every value fits, as in C; the constants of a named enum use its underlying type.
 - **Types** in the namespace `NativeBindingsTypeNamespace`: named enums with their underlying type, structs and unions with the native size, alignment, and field offsets (sequential layout only for scalar-only structs whose managed layout reproduces them, explicit layout otherwise), fixed arrays (`NativeArray_<element>_<length>` with checked indexers), bitfield accessor properties, flexible array member pointers, and empty opaque structs for records that are incomplete or belong to other libraries. A project that references an assembly already containing a type with the same name reuses it, so types from one binding owner flow through its consumers.
 
@@ -262,7 +288,7 @@ The parser writes to `$(IntermediateOutputPath)nativebindings/`:
 - `bindings.nativebindings.xml.fingerprint`: the inputs of the last generation. The parser skips work when options, requests, the parser itself, relevant environment variables, libclang, and every header, library, and package file it used are unchanged.
 - `*.c` and `*.c.diagnostics.txt`: the translation unit of each request and the complete libclang diagnostics.
 
-Design-time builds do not run the parser; they use the existing manifest. Parser errors are reported as `NB1001` with details from the failing tool or exception. Generator errors (invalid attribute usage, manifests from another runtime, unavailable requested macros, conflicting declarations) are reported as `NB2001` at the annotated type, and those of `[Variadic]` declarations at the attribute.
+Design-time builds do not run the parser; they use the existing manifest. Parser errors are reported as `NB1001` with details from the failing tool or exception. Generator errors (invalid attribute usage, manifests from another runtime, unavailable requested macros, conflicting declarations) are reported as `NB2001` at the annotated type, and those of `[Variadic]` and `[SetLastError]` declarations at the attribute.
 
 ## Build and publish
 
